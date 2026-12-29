@@ -79,9 +79,12 @@ nav button{padding:0 2px;font-size:14px}
 <body>
 <main>
 <div style="display:flex;justify-content:flex-end"><button id="menuBtn" class="q" aria-label="Open menu" style="margin-right:auto;font-size:28px;color:var(--ink)">☰</button><button id="mute" class="q" aria-label="Sound on or off">🔊</button><div id="streak" title="Days in a row with every task done" style="align-self:center;background:var(--today);border-radius:20px;padding:6px 14px;font-weight:800;font-size:18px">🔥 0</div></div>
-<div id="drawer" hidden><div id="shade"></div><div id="panel"><button id="menuClose" class="q" aria-label="Close menu" style="font-size:26px">☰</button><button id="tabFriends" aria-pressed="false">👥 Friends</button></div></div>
+<div id="drawer" hidden><div id="shade"></div><div id="panel"><button id="menuClose" class="q" aria-label="Close menu" style="font-size:26px">☰</button><button id="tabFriends" aria-pressed="false">👥 Friends</button><button id="signOut" class="q" style="margin-top:auto">Sign out</button></div></div>
 <div id="friends" hidden>
 <h1>Friends</h1>
+<div class="box" style="white-space:normal"><h2>My friend code</h2><p id="myCode" style="overflow-wrap:anywhere;user-select:all"></p><button id="codeCopy">Copy my code</button>
+<h2 style="margin-top:16px">Add a friend</h2><p>You must both add each other.</p><form id="addFriend"><input id="friendCode" maxlength="128" placeholder="Paste your friend’s code" aria-label="Friend code"><button>Add</button></form><ul id="friendList"></ul></div>
+<div class="box" style="white-space:normal"><h2>Send to a friend’s Today</h2><select id="sendTo" aria-label="Choose a friend" style="width:100%"></select><input id="sendTitle" maxlength="150" placeholder="Task" aria-label="Task to send" style="width:100%;margin:8px 0"><div id="sendColor"></div><button id="sendBtn" style="margin-top:8px">Send task</button></div>
 <div class="box" style="white-space:normal"><h2>Send a task</h2>
 <select id="fPick" aria-label="Choose one of your tasks" style="width:100%"></select>
 <textarea id="fOut" rows="2" maxlength="220" placeholder="Or type a task here" aria-label="Task to send" style="width:100%;margin:8px 0"></textarea>
@@ -136,38 +139,7 @@ nav button{padding:0 2px;font-size:14px}
 </div>
 </main>
 <script>
-(function(){
-const KEY='youmy-data',subs=new Set();
-const load=()=>JSON.parse(localStorage.getItem(KEY)||'{}');
-const emit=()=>subs.forEach(f=>setTimeout(f,0));
-const write=fn=>{const all=load();fn(all);localStorage.setItem(KEY,JSON.stringify(all));emit()};
-function query(path,filters,order,max){
-  return {
-    where:(f,op,v)=>query(path,[...filters,[f,v]],order,max),
-    orderBy:(f,dir)=>query(path,filters,[f,dir==='desc'?-1:1],max),
-    limit:n=>query(path,filters,order,n),
-    onSnapshot(next,error){
-      const run=()=>{try{
-        let rows=Object.entries(load()).filter(([p,d])=>p.startsWith(path+'/')&&filters.every(([f,v])=>d[f]===v));
-        if(order)rows.sort((a,b)=>(a[1][order[0]]-b[1][order[0]])*order[1]);
-        if(max)rows=rows.slice(0,max);
-        next({docs:rows.map(([p,d])=>({id:p.slice(path.length+1),data:()=>structuredClone(d)})),metadata:{fromCache:false}});
-      }catch(e){if(error)error(e);else console.error(e)}};
-      subs.add(run);setTimeout(run,0);return()=>subs.delete(run);
-    }
-  };
-}
-const db={
-  collection:path=>query(path,[],null,0),
-  doc:path=>({
-    set:async d=>write(all=>{all[path]=d}),
-    update:async d=>write(all=>{if(!all[path])throw new Error('missing');all[path]={...all[path],...d}}),
-    delete:async()=>write(all=>{delete all[path]})
-  })
-};
-window.addEventListener('storage',e=>{if(e.key===KEY)emit()});
-window.claude={use:async n=>n==='db'?db:n==='user'?{id:async()=>'me'}:null};
-})();
+window.claude={use:name=>new Promise(ok=>{(window.youmyWait=window.youmyWait||[]).push([name,ok]);if(window.youmyApi)ok(window.youmyApi[name])})};
 </script>
 <script>
 (function(){
@@ -205,6 +177,7 @@ function celebrate(title='You did it all!',text='Every task for today is done. B
   sound([523,523,523,659,587,659,784,1047]);
   setTimeout(()=>party.remove(),5000);
 }
+window.youmySound=sound;
 const showMute=()=>{$('mute').textContent=muted?'🔇':'🔊'};showMute();
 $('mute').onclick=()=>{muted=!muted;try{localStorage.setItem('muted',muted?'1':'0')}catch(e){}showMute();sound([660])};
 const tabs={today:'tabToday',week:'tabWeek',review:'tabReview',goals:'tabGoals',friends:'tabFriends'};
@@ -215,7 +188,7 @@ const todayKey=ymd(now);
 const goals=new Map(),cards=new Map(),pending=new Map(),queue=new Map();
 let lastDocs=null;
 const weekKeys=start=>names.map((n,i)=>ymd(new Date(start.getFullYear(),start.getMonth(),start.getDate()+i)));
-function refresh(){renderPrayers();if(lastDocs)renderToday(lastDocs);renderReview();renderGoals()}
+function refresh(){if(streakDocs)renderStreak(streakDocs,streakFresh);renderPrayers();if(lastDocs)renderToday(lastDocs);renderReview();renderGoals()}
 function save(id){
   const data=goals.get(id);
   pending.set(id,(pending.get(id)||0)+1);
@@ -309,16 +282,22 @@ function iceAlert(n){
   try{localStorage.setItem(seen,'1')}catch(e){}
   const party=el('button',{id:'party'}),card=el('div');
   party.style.borderRadius='0';
-  card.append(el('b',{textContent:'🧊 Streak frozen'}),el('p',{textContent:'Your '+n+'-day streak is safe for now. Finish all your tasks on your next task day to save it. If you only forgot to tick yesterday, open Yesterday. Tap to close.'}));
+  card.append(el('b',{textContent:'🧊 Streak frozen'}),el('p',{textContent:'Your '+n+'-day streak is safe for now. Finish all your tasks and prayers on your next day to save it. If you only forgot to tick yesterday, open Yesterday. Tap to close.'}));
   party.append(card);party.onclick=()=>party.remove();document.body.append(party);
   sound([880,660,440]);
 }
+let streakDocs=null,streakFresh=false,prayFresh=false;
 function renderStreak(docs,fresh){
+  streakDocs=docs;streakFresh=fresh;
+  if(!prayReady)return;
   const days=new Map();
   docs.forEach(x=>{
     const t=x.data(),[y,m,d]=t.week.split('-').map(Number),key=ymd(new Date(y,m-1,d+t.day));
     days.set(key,(days.get(key)??true)&&!!t.done);
   });
+  for(const d=new Date(2026,11,29);ymd(d)<=todayKey;d.setDate(d.getDate()+1)){
+    const k=ymd(d);days.set(k,(days.get(k)??true)&&prayerCount(k)===5);
+  }
   let n=0,misses=0;
   for(const key of [...days.keys()].filter(k=>k<=todayKey).sort()){
     if(days.get(key)){n++;misses=0}
@@ -331,7 +310,7 @@ function renderStreak(docs,fresh){
   badge.replaceChildren(icon,String(n));
   badge.style.background=bg;badge.style.color=ink;badge.style.filter=n?'':'grayscale(1)';
   badge.setAttribute('aria-label',(ice?'Frozen streak: ':'Streak: ')+n+' days');
-  if(ice&&fresh)iceAlert(n);
+  if(ice&&fresh&&prayFresh)iceAlert(n);
 }
 function renderYesterday(docs){
   const key=ymd(new Date(now.getFullYear(),now.getMonth(),now.getDate()-1));
@@ -626,7 +605,7 @@ $('fAdd').onclick=async()=>{
   catch(e){$('fIn').value=text;fail()}
 };
 async function start(){
-  const none='Your tasks can’t load here. Your browser is blocking storage. Try a normal (not private) window.';
+  const none='Your tasks can’t load here. Open this page while signed in to Claude.';
   const slow=setTimeout(()=>{status.textContent='Still loading… check your internet.'},10000);
   try{
     const c=window.claude;
@@ -645,7 +624,7 @@ async function start(){
     db.collection(base).where('type','==','task').orderBy('created','desc').limit(1000).onSnapshot(snap=>{renderStreak(snap.docs,!snap.metadata?.fromCache);renderYesterday(snap.docs)},()=>{$('streak').textContent='🔥 ?'});
     db.collection(base).where('type','==','prayer').onSnapshot(snap=>{
       snap.docs.forEach(d=>{if(!pending.get(d.id)){const x=d.data();prayers.set(x.date,{type:'prayer',date:x.date,done:{...x.done}})}});
-      prayReady=true;refresh();
+      prayReady=true;prayFresh=!snap.metadata?.fromCache;refresh();
     },()=>{status.textContent='Couldn’t load your prayers. Close the page and open it again.'});
     db.collection(base).where('week','==',prevWeek).onSnapshot(s=>{prev=s.docs.map(d=>d.data());renderReview()},()=>{});
     db.collection(base).where('week','==',week).onSnapshot(snap=>{
@@ -662,6 +641,150 @@ async function start(){
 }
 start();
 })();
+</script>
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,getDoc,setDoc,updateDoc,deleteDoc,addDoc,onSnapshot,writeBatch} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
+const app=initializeApp({apiKey:'AIzaSyCkbVTnQa0QNr92yLEXOL_5j-06SpcpEPM',authDomain:'youmy-2939f.firebaseapp.com',projectId:'youmy-2939f',storageBucket:'youmy-2939f.firebasestorage.app',messagingSenderId:'710300965615',appId:'1:710300965615:web:8c81e344159064e7fd991a'});
+const auth=getAuth(app);
+const fs=initializeFirestore(app,{ignoreUndefinedProperties:true,localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
+const $=id=>document.getElementById(id);
+const el=(tag,props)=>Object.assign(document.createElement(tag),props||{});
+const say=t=>{$('status').textContent=t};
+const sound=n=>window.youmySound&&window.youmySound(n);
+
+// ---------- sign-in screen ----------
+const gate=el('div');
+gate.style.cssText='position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;padding:24px;text-align:center';
+const gateText=el('p',{textContent:'Loading…'}),gateBtn=el('button',{textContent:'Sign in with Google',hidden:true});
+gate.append(el('h1',{textContent:'Youmy'}),gateText,gateBtn);document.body.append(gate);
+gateBtn.onclick=()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>{gateText.textContent='Sign-in didn’t work ('+e.code+'). Allow pop-ups and try again.'});
+$('signOut').onclick=()=>signOut(auth).then(()=>location.reload());
+
+// ---------- saving (same shape the app already uses) ----------
+function makeDb(uid){
+  const items=collection(fs,'users',uid,'items');
+  const ref=path=>doc(items,path.split('/').pop());
+  let docs=null,cached=true,ready=false;const subs=new Set();
+  const run=f=>{try{f()}catch(e){console.error(e)}};
+  const open=()=>{if(!ready&&docs){ready=true;subs.forEach(run)}};
+  onSnapshot(items,{includeMetadataChanges:true},snap=>{
+    const changed=!docs||snap.docChanges().length||cached!==snap.metadata.fromCache;
+    docs=snap.docs.map(d=>({id:d.id,value:d.data()}));cached=snap.metadata.fromCache;
+    if(!ready&&(!cached||docs.length))open();
+    else if(ready&&changed)subs.forEach(run);
+  },e=>{console.error(e);say('Couldn’t load your data. Check the Firebase rules.')});
+  setTimeout(open,6000);
+  const query=(filters,order,max)=>({
+    where:(f,op,v)=>query([...filters,[f,v]],order,max),
+    orderBy:(f,dir)=>query(filters,[f,dir==='desc'?-1:1],max),
+    limit:n=>query(filters,order,n),
+    onSnapshot(next){
+      const f=()=>{
+        let rows=docs.filter(d=>filters.every(([k,v])=>d.value[k]===v));
+        if(order)rows.sort((a,b)=>(a.value[order[0]]-b.value[order[0]])*order[1]);
+        if(max)rows=rows.slice(0,max);
+        next({docs:rows.map(d=>({id:d.id,data:()=>structuredClone(d.value)})),metadata:{fromCache:cached}});
+      };
+      subs.add(f);if(ready)run(f);
+    }
+  });
+  // don't keep the screen waiting when offline: the change is already saved on the device
+  const soon=p=>{p.catch(()=>say('That didn’t save.'));return Promise.race([p,new Promise(ok=>setTimeout(ok,1500))])};
+  return {collection:()=>query([],null,0),doc:path=>({set:d=>soon(setDoc(ref(path),d)),update:d=>soon(updateDoc(ref(path),d)),delete:()=>soon(deleteDoc(ref(path)))})};
+}
+
+// ---------- friends ----------
+const colors={green:'🟢 50',yellow:'🟡 100',red:'🔴 250'};
+function popup(title,text){
+  const back=el('button',{id:'party'}),card=el('div');back.style.borderRadius='0';
+  card.append(el('b',{textContent:title}),el('p',{textContent:text+' Tap to close.'}));back.append(card);
+  back.onclick=()=>back.remove();$('party')?.remove();document.body.append(back);sound([660,880,1047]);
+}
+function friends(uid,name){
+  $('myCode').textContent=uid;
+  $('codeCopy').onclick=()=>navigator.clipboard.writeText(uid).then(()=>say('Code copied.'),()=>say('Press and hold the code to copy it.'));
+  const select=$('sendColor');
+  let color='green';
+  select.style.cssText='display:flex;gap:6px';
+  Object.entries(colors).forEach(([c,label])=>{const b=el('button',{type:'button',className:'q',textContent:label});b.style.flex='1';
+    const paint=()=>[...select.children].forEach(x=>x.style.background=x.dataset.c===color?'var(--today)':'none');
+    b.dataset.c=c;b.onclick=()=>{color=c;paint()};select.append(b);paint()});
+  onSnapshot(collection(fs,'users',uid,'friends'),snap=>{
+    const chosen=$('sendTo').value;
+    $('sendTo').replaceChildren(new Option(snap.size?'Choose a friend…':'Add a friend first',''),...snap.docs.map(d=>new Option(d.data().name,d.id)));
+    $('sendTo').value=chosen;
+    $('friendList').replaceChildren(...snap.docs.map(d=>{
+      const li=el('li'),n=el('span',{textContent:d.data().name}),x=el('button',{type:'button',className:'q',textContent:'Remove'});n.style.flex='1';
+      x.onclick=()=>deleteDoc(d.ref);li.append(n,x);return li;
+    }));
+  });
+  $('addFriend').onsubmit=async e=>{
+    e.preventDefault();const code=$('friendCode').value.trim();
+    if(!code||code.includes('/')||code===uid){say('Paste your friend’s code.');return}
+    try{
+      const p=await getDoc(doc(fs,'profiles',code));
+      if(!p.exists()){say('No one found with that code. Your friend must sign in first.');return}
+      await setDoc(doc(fs,'users',uid,'friends',code),{name:p.data().name,added:Date.now()});
+      $('friendCode').value='';say('Added '+p.data().name+'. Ask them to add you too.');
+    }catch(err){say('Couldn’t add. Check your internet.')}
+  };
+  $('sendBtn').onclick=async()=>{
+    const to=$('sendTo').value,title=$('sendTitle').value.trim();
+    if(!to||!title){say('Choose a friend and write a task.');return}
+    $('sendBtn').disabled=true;say('Sending…');
+    try{
+      await addDoc(collection(fs,'inbox',to,'tasks'),{from:uid,fromName:name,title,color,sentAt:Date.now()});
+      $('sendTitle').value='';say('Sent ✓');sound([520,780]);
+    }catch(err){say(err.code==='permission-denied'?'Not sent. Ask your friend to add your code first.':'Not sent. Check your internet.')}
+    $('sendBtn').disabled=false;
+  };
+  // received tasks go straight to today
+  const busy=new Set();
+  onSnapshot(collection(fs,'inbox',uid,'tasks'),async snap=>{
+    const fresh=snap.docs.filter(d=>!busy.has(d.id));if(!fresh.length||snap.metadata.fromCache)return;
+    const now=new Date(),day=(now.getDay()+6)%7,mon=new Date(now.getFullYear(),now.getMonth(),now.getDate()-day);
+    const pad=n=>String(n).padStart(2,'0'),week=mon.getFullYear()+'-'+pad(mon.getMonth()+1)+'-'+pad(mon.getDate());
+    const batch=writeBatch(fs);
+    fresh.forEach(d=>{const t=d.data();busy.add(d.id);
+      batch.set(doc(fs,'users',uid,'items','in-'+d.id),{type:'task',week,day,title:t.title+' · from '+t.fromName,color:t.color,done:false,created:Date.now()});
+      batch.delete(d.ref);});
+    try{await batch.commit();popup('📬 New task'+(fresh.length>1?'s':''),fresh.map(d=>d.data().fromName+': '+d.data().title).join(' · ')+'. Added to today.')}
+    catch(err){fresh.forEach(d=>busy.delete(d.id));say('A friend’s task couldn’t be added.')}
+  });
+}
+
+// ---------- bring over what was saved on this device before ----------
+async function importOld(uid){
+  let old;try{old=JSON.parse(localStorage.getItem('youmy-data')||'null')}catch(e){return}
+  if(!old||!Object.keys(old).length)return;
+  const b=el('button',{textContent:'📥 Copy this device’s old list into my account'});b.style.width='100%';
+  $('status').after(b);
+  b.onclick=async()=>{
+    b.disabled=true;
+    try{
+      for(const [path,data] of Object.entries(old)){
+        const to=doc(fs,'users',uid,'items',path.split('/').pop()),had=await getDoc(to);
+        if(!had.exists())await setDoc(to,data);
+        else if(data.type==='money'){const seen=new Set(had.data().items.map(x=>x.at));await updateDoc(to,{items:[...had.data().items,...data.items.filter(x=>!seen.has(x.at))]})}
+        else if(data.type==='prayer')await updateDoc(to,{done:{...data.done,...had.data().done}});
+      }
+      localStorage.removeItem('youmy-data');b.remove();say('Copied into your account.');
+    }catch(err){b.disabled=false;say('Copy didn’t finish. Try again.')}
+  };
+}
+
+onAuthStateChanged(auth,async user=>{
+  if(!user){gateText.textContent='Sign in to see your list on any device.';gateBtn.hidden=false;return}
+  gate.remove();
+  const name=(user.displayName||'Friend').slice(0,60);
+  window.youmyApi={db:makeDb(user.uid),user:{id:async()=>user.uid}};
+  (window.youmyWait||[]).forEach(([n,ok])=>ok(window.youmyApi[n]));
+  try{await setDoc(doc(fs,'profiles',user.uid),{name})}catch(e){say('Couldn’t save your profile. Check the Firebase rules.')}
+  friends(user.uid,name);importOld(user.uid);
+});
 </script>
 </body>
 </html>
