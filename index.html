@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Youmy</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#a4522d">
+<link rel="apple-touch-icon" href="icon-192.png">
 <meta name="claude:search" content="Youmy is a simple weekly to-do list planner. Add, edit and delete tasks for each day from Monday to Sunday. Calm green card layout for phone and computer.">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800&display=swap');
@@ -786,5 +789,6 @@ onAuthStateChanged(auth,async user=>{
   friends(user.uid,name);importOld(user.uid);
 });
 </script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
 </body>
 </html>
