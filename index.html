@@ -67,6 +67,11 @@ nav button{padding:0 2px;font-size:14px}
 #panel #menuClose{align-self:flex-start}#tabFriends{text-align:left;background:none;color:var(--ink)}#tabFriends[aria-pressed="true"]{background:var(--today)}
 #friends{max-width:540px;margin:0 auto;animation:rise .35s ease-out}
 @keyframes slide{from{transform:translateX(-100%)}}
+.swrow{display:flex;justify-content:space-between;align-items:center;gap:12px;background:none;color:var(--ink)}
+.sw{width:60px;height:32px;flex:none;border-radius:20px;background:#9a938a;position:relative;transition:background .3s}
+.sw::after{content:"";position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:2px 3px 6px rgb(0 0 0/.3);transition:transform .3s cubic-bezier(.3,1.4,.5,1)}
+[aria-checked="true"] .sw{background:linear-gradient(135deg,#7ef0ae,#5b8fe0)}
+[aria-checked="true"] .sw::after{transform:translateX(28px)}
 @keyframes rise{from{opacity:0;transform:translateY(16px)}}
 @keyframes bump{40%{transform:scale(1.35)}}
 @keyframes grow{from{transform:scaleY(0)}}
@@ -82,7 +87,7 @@ nav button{padding:0 2px;font-size:14px}
 <body>
 <main>
 <div style="display:flex;justify-content:flex-end"><button id="menuBtn" class="q" aria-label="Open menu" style="margin-right:auto;font-size:28px;color:var(--ink)">☰</button><button id="mute" class="q" aria-label="Sound on or off">🔊</button><div id="streak" title="Days in a row with every task done" style="align-self:center;background:var(--today);border-radius:20px;padding:6px 14px;font-weight:800;font-size:18px">🔥 0</div></div>
-<div id="drawer" hidden><div id="shade"></div><div id="panel"><button id="menuClose" class="q" aria-label="Close menu" style="font-size:26px">☰</button><button id="tabFriends" aria-pressed="false">👥 Friends</button><button id="signOut" class="q" style="margin-top:auto">Sign out</button></div></div>
+<div id="drawer" hidden><div id="shade"></div><div id="panel"><button id="menuClose" class="q" aria-label="Close menu" style="font-size:26px">☰</button><button id="tabFriends" aria-pressed="false">👥 Friends</button><button id="leadBtn" class="swrow" role="switch" aria-checked="false">👑 Leader mode<span class="sw"></span></button><button id="signOut" class="q" style="margin-top:auto">Sign out</button></div></div>
 <div id="friends" hidden>
 <h1>Friends</h1>
 <div class="box" style="white-space:normal"><h2>My friend code</h2><p id="myCode" style="overflow-wrap:anywhere;user-select:all"></p><button id="codeCopy">Copy my code</button>
@@ -648,7 +653,7 @@ start();
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
 import {createUserWithEmailAndPassword,signInWithEmailAndPassword,sendPasswordResetEmail,EmailAuthProvider,linkWithCredential,updatePassword,getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,getDoc,setDoc,updateDoc,deleteDoc,addDoc,onSnapshot,writeBatch} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,getDoc,setDoc,updateDoc,deleteDoc,addDoc,onSnapshot,writeBatch,query,where} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
 const app=initializeApp({apiKey:'AIzaSyCkbVTnQa0QNr92yLEXOL_5j-06SpcpEPM',authDomain:'youmy-2939f.firebaseapp.com',projectId:'youmy-2939f',storageBucket:'youmy-2939f.firebasestorage.app',messagingSenderId:'710300965615',appId:'1:710300965615:web:8c81e344159064e7fd991a'});
 const auth=getAuth(app);
@@ -730,6 +735,69 @@ function makeDb(uid){
   return {collection:()=>query([],null,0),doc:path=>({set:d=>soon(setDoc(ref(path),d)),update:d=>soon(updateDoc(ref(path),d)),delete:()=>soon(deleteDoc(ref(path)))})};
 }
 
+// ---------- leader mode ----------
+async function whyNot(to,err){
+  if(err.code!=='permission-denied')return 'Not sent. Check your internet.';
+  try{const p=await getDoc(doc(fs,'profiles',to));if(p.data()?.leader)return 'They’re in Leader mode 👑 so they can’t receive tasks right now.'}catch(e){}
+  return 'Not sent. Ask your friend to add your code first.';
+}
+function leader(uid,name){
+  const page=el('div',{hidden:true});
+  page.style.cssText='position:fixed;inset:0;z-index:18;overflow:auto;background:var(--bg);padding:calc(16px + env(safe-area-inset-top,0px)) 16px 40px';
+  const inner=el('div');inner.style.cssText='max-width:540px;margin:0 auto';
+  const off=el('button',{className:'swrow'}),again=el('button',{className:'q',textContent:'↻ Refresh'}),note=el('p'),list=el('div');
+  off.append('👑 Leader mode',el('span',{className:'sw'}));off.setAttribute('role','switch');off.style.cssText='width:100%;background:var(--card);border:1px solid var(--line)';
+  inner.append(off,again,el('h1',{textContent:'👑 My team today'}),note,list);page.append(inner);document.body.append(page);
+  const me=doc(fs,'profiles',uid);let on=false,friendDocs=[],stops=[];
+  const flip=v=>setDoc(me,{leader:v},{merge:true}).catch(()=>say('Couldn’t switch. Update the Firebase rules.'));
+  const slide=v=>[$('leadBtn'),off].forEach(b=>b.setAttribute('aria-checked',v));
+  // let the knob finish sliding before the screen changes
+  $('leadBtn').onclick=()=>{slide(true);sound([660,880]);setTimeout(()=>{$('drawer').hidden=true;flip(true)},350)};
+  off.onclick=()=>{slide(false);sound([880,660]);setTimeout(()=>flip(false),350)};again.onclick=()=>draw();
+  const pad=n=>String(n).padStart(2,'0'),ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+  function card(id,friend){
+    const box=el('div',{className:'box'}),tasks=el('div'),prayers=el('p'),out=el('p');box.style.whiteSpace='normal';
+    const input=el('input',{maxLength:150,placeholder:'New task for '+friend}),pick=el('select'),send=el('button',{textContent:'Send'}),form=el('form');
+    input.setAttribute('aria-label','Task for '+friend);pick.setAttribute('aria-label','Task colour');
+    [['green','🟢 50'],['yellow','🟡 100'],['red','🔴 250']].forEach(([v,t])=>pick.append(new Option(t,v)));
+    form.append(input,pick,send);box.append(el('h2',{textContent:friend}),tasks,prayers,form,out);
+    form.onsubmit=async e=>{
+      e.preventDefault();const title=input.value.trim();if(!title)return;send.disabled=true;out.textContent='Sending…';
+      try{await addDoc(collection(fs,'inbox',id,'tasks'),{from:uid,fromName:name,title,color:pick.value,sentAt:Date.now()});input.value='';out.textContent='Sent ✓';sound([520,780])}
+      catch(err){out.textContent=await whyNot(id,err)}
+      send.disabled=false;
+    };
+    const now=new Date(),day=(now.getDay()+6)%7,week=ymd(new Date(now.getFullYear(),now.getMonth(),now.getDate()-day)),items=collection(fs,'users',id,'items');
+    const locked=()=>{tasks.replaceChildren(el('p',{textContent:'🔒 Ask '+friend+' to open Friends and turn on “Let them see my progress”, then tap Refresh.'}));prayers.textContent=''};
+    tasks.textContent='Loading…';
+    stops.push(onSnapshot(query(items,where('type','==','task'),where('week','==',week)),snap=>{
+      const mine=snap.docs.map(d=>d.data()).filter(t=>t.day===day).sort((a,b)=>a.created-b.created),done=mine.filter(t=>t.done).length;
+      tasks.replaceChildren(el('b',{textContent:mine.length?done+' of '+mine.length+' tasks done':'No tasks today yet.'}),...mine.map(t=>{
+        const subs=t.subs?.length?' ('+t.subs.filter(x=>x.done).length+'/'+t.subs.length+')':'';
+        return el('p',{textContent:(t.done?'✅ ':'⬜ ')+t.title+subs});
+      }));
+    },locked));
+    stops.push(onSnapshot(query(items,where('type','==','prayer'),where('date','==',ymd(now))),snap=>{
+      const got=snap.docs[0]?.data().done||{};
+      prayers.textContent='🕋 '+['Fajr','Dhuhr','Asr','Maghrib','Isha'].map(n=>(got[n]?'✅ ':'⬜ ')+n).join('  ');
+    },()=>{}));
+    return box;
+  }
+  function draw(){
+    stops.forEach(f=>f());stops=[];list.replaceChildren();
+    page.hidden=!on;document.body.style.overflow=on?'hidden':'';slide(on);page.style.animation='rise .4s ease-out';
+    if(!on)return;
+    note.textContent=friendDocs.length?'Friends can’t send you tasks while this is on.':'No friends yet. Turn this off and add one in Friends.';
+    friendDocs.forEach(d=>list.append(card(d.id,d.data().name)));
+  }
+  let known='';
+  onSnapshot(me,p=>{const v=!!p.data()?.leader;if(v!==on){on=v;draw()}});
+  onSnapshot(collection(fs,'users',uid,'friends'),snap=>{
+    friendDocs=snap.docs;const ids=snap.docs.map(d=>d.id+d.data().name).join();
+    if(ids!==known){known=ids;draw()}
+  });
+}
+
 // ---------- friends ----------
 const colors={green:'🟢 50',yellow:'🟡 100',red:'🔴 250'};
 function popup(title,text){
@@ -752,7 +820,10 @@ function friends(uid,name){
     $('sendTo').value=chosen;
     $('friendList').replaceChildren(...snap.docs.map(d=>{
       const li=el('li'),n=el('span',{textContent:d.data().name}),x=el('button',{type:'button',className:'q',textContent:'Remove'});n.style.flex='1';
-      x.onclick=()=>deleteDoc(d.ref);li.append(n,x);return li;
+      x.onclick=()=>deleteDoc(d.ref);
+      const on=!!d.data().share,share=el('button',{type:'button',textContent:on?'👁 They can see my progress: On':'👁 Let them see my progress: Off',className:on?'':'q'});
+      share.style.width='100%';share.onclick=()=>updateDoc(d.ref,{share:!on}).catch(()=>say('Couldn’t change that.'));
+      li.append(n,x,share);return li;
     }));
   });
   $('addFriend').onsubmit=async e=>{
@@ -772,7 +843,7 @@ function friends(uid,name){
     try{
       await addDoc(collection(fs,'inbox',to,'tasks'),{from:uid,fromName:name,title,color,sentAt:Date.now()});
       $('sendTitle').value='';say('Sent ✓');sound([520,780]);
-    }catch(err){say(err.code==='permission-denied'?'Not sent. Ask your friend to add your code first.':'Not sent. Check your internet.')}
+    }catch(err){say(await whyNot(to,err))}
     $('sendBtn').disabled=false;
   };
   // received tasks go straight to today
@@ -816,8 +887,8 @@ onAuthStateChanged(auth,async user=>{
   const name=(user.displayName||user.email?.split('@')[0]||'Friend').slice(0,60);passwordButton(user);
   window.youmyApi={db:makeDb(user.uid),user:{id:async()=>user.uid}};
   (window.youmyWait||[]).forEach(([n,ok])=>ok(window.youmyApi[n]));
-  try{await setDoc(doc(fs,'profiles',user.uid),{name})}catch(e){say('Couldn’t save your profile. Check the Firebase rules.')}
-  friends(user.uid,name);importOld(user.uid);
+  try{await setDoc(doc(fs,'profiles',user.uid),{name},{merge:true})}catch(e){say('Couldn’t save your profile. Check the Firebase rules.')}
+  friends(user.uid,name);leader(user.uid,name);importOld(user.uid);
 });
 </script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
