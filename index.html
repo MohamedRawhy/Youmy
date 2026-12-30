@@ -647,7 +647,7 @@ start();
 </script>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
-import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+import {createUserWithEmailAndPassword,signInWithEmailAndPassword,sendPasswordResetEmail,EmailAuthProvider,linkWithCredential,updatePassword,getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,getDoc,setDoc,updateDoc,deleteDoc,addDoc,onSnapshot,writeBatch} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
 const app=initializeApp({apiKey:'AIzaSyCkbVTnQa0QNr92yLEXOL_5j-06SpcpEPM',authDomain:'youmy-2939f.firebaseapp.com',projectId:'youmy-2939f',storageBucket:'youmy-2939f.firebasestorage.app',messagingSenderId:'710300965615',appId:'1:710300965615:web:8c81e344159064e7fd991a'});
@@ -662,7 +662,38 @@ const sound=n=>window.youmySound&&window.youmySound(n);
 const gate=el('div');
 gate.style.cssText='position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;padding:24px;text-align:center';
 const gateText=el('p',{textContent:'Loading…'}),gateBtn=el('button',{textContent:'Sign in with Google',hidden:true});
-gate.append(el('h1',{textContent:'Youmy'}),gateText,gateBtn);document.body.append(gate);
+const form=el('form');form.hidden=true;form.style.cssText='flex-direction:column;width:100%;max-width:320px';form.style.display='none';
+const mail=el('input',{type:'email',placeholder:'Email',autocomplete:'email',required:true}),pass=el('input',{type:'password',placeholder:'Password (6 or more)',autocomplete:'current-password',required:true,minLength:6});
+mail.setAttribute('aria-label','Email');pass.setAttribute('aria-label','Password');mail.style.flex=pass.style.flex='none';
+const make=el('button',{type:'button',className:'q',textContent:'Create new account'}),forgot=el('button',{type:'button',className:'q',textContent:'Forgot password?'});
+form.append(mail,pass,el('button',{textContent:'Sign in'}),make,forgot);
+gate.append(el('h1',{textContent:'Youmy'}),gateText,gateBtn,form);document.body.append(gate);
+const problems={'auth/invalid-credential':'Wrong email or password.','auth/email-already-in-use':'You already have an account. Sign in, or use Forgot password.','auth/weak-password':'Use 6 characters or more.','auth/invalid-email':'Check the email address.','auth/operation-not-allowed':'Turn on Email/Password in Firebase.','auth/network-request-failed':'Check your internet.'};
+const told=e=>{gateText.textContent=problems[e.code]||'That didn’t work ('+e.code+').'};
+form.onsubmit=e=>{e.preventDefault();signInWithEmailAndPassword(auth,mail.value.trim(),pass.value).catch(told)};
+make.onclick=()=>{if(form.reportValidity())createUserWithEmailAndPassword(auth,mail.value.trim(),pass.value).catch(told)};
+forgot.onclick=()=>{if(!mail.value){gateText.textContent='Type your email first.';return}sendPasswordResetEmail(auth,mail.value.trim()).then(()=>{gateText.textContent='If that account exists, a reset email is on its way.'},told)};
+// Google blocks its button inside the standalone app
+const inApp=navigator.userAgent.includes('YoumyApp');
+
+// ---------- add or change a password on the signed-in account ----------
+function passwordButton(user){
+  const open=el('button',{type:'button',className:'q',textContent:'🔑 App password'});$('signOut').before(open);open.style.marginTop='auto';$('signOut').style.marginTop='0';
+  open.onclick=()=>{
+    $('drawer').hidden=true;
+    const back=el('div',{id:'party'}),card=el('div'),f=el('form'),input=el('input',{type:'password',placeholder:'New password',minLength:6,required:true,autocomplete:'new-password'}),note=el('p',{textContent:'Use it with '+user.email+' in the Youmy app.'}),close=el('button',{type:'button',className:'q',textContent:'Close'});
+    input.setAttribute('aria-label','New password');
+    f.append(input,el('button',{textContent:'Save'}),close);card.append(el('b',{textContent:'App password'}),note,f);back.append(card);$('party')?.remove();document.body.append(back);
+    close.onclick=()=>back.remove();
+    f.onsubmit=async e=>{e.preventDefault();
+      try{
+        if(user.providerData.some(x=>x.providerId==='password'))await updatePassword(user,input.value);
+        else await linkWithCredential(user,EmailAuthProvider.credential(user.email,input.value));
+        note.textContent='Saved ✓ Sign in to the app with '+user.email+'.';input.value='';
+      }catch(err){note.textContent=err.code==='auth/requires-recent-login'?'For safety: close this, Sign out, sign in with Google again, then retry.':problems[err.code]||'Not saved ('+err.code+').'}
+    };
+  };
+}
 gateBtn.onclick=()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>{gateText.textContent='Sign-in didn’t work ('+e.code+'). Allow pop-ups and try again.'});
 $('signOut').onclick=()=>signOut(auth).then(()=>location.reload());
 
@@ -780,9 +811,9 @@ async function importOld(uid){
 }
 
 onAuthStateChanged(auth,async user=>{
-  if(!user){gateText.textContent='Sign in to see your list on any device.';gateBtn.hidden=false;return}
+  if(!user){gateText.textContent='Sign in to see your list on any device.';gateBtn.hidden=inApp;form.style.display='flex';return}
   gate.remove();
-  const name=(user.displayName||'Friend').slice(0,60);
+  const name=(user.displayName||user.email?.split('@')[0]||'Friend').slice(0,60);passwordButton(user);
   window.youmyApi={db:makeDb(user.uid),user:{id:async()=>user.uid}};
   (window.youmyWait||[]).forEach(([n,ok])=>ok(window.youmyApi[n]));
   try{await setDoc(doc(fs,'profiles',user.uid),{name})}catch(e){say('Couldn’t save your profile. Check the Firebase rules.')}
