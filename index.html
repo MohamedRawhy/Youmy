@@ -662,7 +662,7 @@ const sound=n=>window.youmySound&&window.youmySound(n);
 const gate=el('div');
 gate.style.cssText='position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;padding:24px;text-align:center';
 const gateText=el('p',{textContent:'Loading…'}),gateBtn=el('button',{textContent:'Sign in with Google',hidden:true});
-const form=el('form');form.hidden=true;form.style.cssText='flex-direction:column;width:100%;max-width:320px';form.style.display='none';
+const form=el('form');form.style.cssText='flex-direction:column;width:100%;max-width:320px';form.style.display='none';
 const mail=el('input',{type:'email',placeholder:'Email',autocomplete:'email',required:true}),pass=el('input',{type:'password',placeholder:'Password (6 or more)',autocomplete:'current-password',required:true,minLength:6});
 mail.setAttribute('aria-label','Email');pass.setAttribute('aria-label','Password');mail.style.flex=pass.style.flex='none';
 const make=el('button',{type:'button',className:'q',textContent:'Create new account'}),forgot=el('button',{type:'button',className:'q',textContent:'Forgot password?'});
