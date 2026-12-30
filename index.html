@@ -63,7 +63,7 @@ nav button{padding:0 2px;font-size:14px}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--pray:#f09ab4}}
 :root[data-theme="dark"]{--pray:#f09ab4}
 #drawer{position:fixed;inset:0;z-index:15}#shade{position:absolute;inset:0;background:rgb(0 0 0/.45)}
-#panel{position:absolute;top:0;bottom:0;left:0;width:250px;display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:calc(14px + env(safe-area-inset-top,0px)) 14px;background:var(--card);animation:slide .25s ease-out}
+#panel{position:absolute;top:0;bottom:0;left:0;width:250px;display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:calc(14px + env(safe-area-inset-top,0px)) 14px;background:var(--card);animation:slide .25s ease-out;overflow:auto}
 #panel #menuClose{align-self:flex-start}#tabFriends{text-align:left;background:none;color:var(--ink)}#tabFriends[aria-pressed="true"]{background:var(--today)}
 #friends{max-width:540px;margin:0 auto;animation:rise .35s ease-out}
 @keyframes slide{from{transform:translateX(-100%)}}
@@ -72,6 +72,11 @@ nav button{padding:0 2px;font-size:14px}
 .sw::after{content:"";position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:2px 3px 6px rgb(0 0 0/.3);transition:transform .3s cubic-bezier(.3,1.4,.5,1)}
 [aria-checked="true"] .sw{background:linear-gradient(135deg,#7ef0ae,#5b8fe0)}
 [aria-checked="true"] .sw::after{transform:translateX(28px)}
+.av{display:inline-flex;flex:none;align-items:center;justify-content:center;border-radius:50%;background:var(--accent) center/cover;color:var(--on);font-weight:800}
+.chip{display:inline-flex;align-items:center;gap:10px;overflow-wrap:anywhere}
+:root{--person:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20100%20100%27%3E%3Cdefs%3E%3CclipPath%20id%3D%27c%27%3E%3Ccircle%20cx%3D%2750%27%20cy%3D%2750%27%20r%3D%2746%27/%3E%3C/clipPath%3E%3C/defs%3E%3Ccircle%20cx%3D%2750%27%20cy%3D%2750%27%20r%3D%2746%27%20fill%3D%27%23c5c6c8%27/%3E%3Cg%20clip-path%3D%27url%28%23c%29%27%20fill%3D%27%23f0f0f2%27%20stroke%3D%27%23111%27%20stroke-width%3D%273%27%3E%3Cpath%20d%3D%27M22%20100V86C22%2074%2034%2068%2050%2068s28%206%2028%2018v14%27/%3E%3C/g%3E%3Ccircle%20cx%3D%2750%27%20cy%3D%2746%27%20r%3D%2716%27%20fill%3D%27%23f0f0f2%27%20stroke%3D%27%23111%27%20stroke-width%3D%273%27/%3E%3Ccircle%20cx%3D%2750%27%20cy%3D%2750%27%20r%3D%2746%27%20fill%3D%27none%27%20stroke%3D%27%23111%27%20stroke-width%3D%273%27/%3E%3C/svg%3E")}
+.av.none,#menuBtn:empty{background:var(--person) center/cover no-repeat}
+#menuBtn:empty{width:46px;height:46px}
 @keyframes rise{from{opacity:0;transform:translateY(16px)}}
 @keyframes bump{40%{transform:scale(1.35)}}
 @keyframes grow{from{transform:scaleY(0)}}
@@ -86,8 +91,8 @@ nav button{padding:0 2px;font-size:14px}
 </head>
 <body>
 <main>
-<div style="display:flex;justify-content:flex-end"><button id="menuBtn" class="q" aria-label="Open menu" style="margin-right:auto;font-size:28px;color:var(--ink)">☰</button><button id="mute" class="q" aria-label="Sound on or off">🔊</button><div id="streak" title="Days in a row with every task done" style="align-self:center;background:var(--today);border-radius:20px;padding:6px 14px;font-weight:800;font-size:18px">🔥 0</div></div>
-<div id="drawer" hidden><div id="shade"></div><div id="panel"><button id="menuClose" class="q" aria-label="Close menu" style="font-size:26px">☰</button><button id="tabFriends" aria-pressed="false">👥 Friends</button><button id="leadBtn" class="swrow" role="switch" aria-checked="false">👑 Leader mode<span class="sw"></span></button><button id="signOut" class="q" style="margin-top:auto">Sign out</button></div></div>
+<div style="display:flex;justify-content:flex-end"><button id="menuBtn" class="q" aria-label="Open menu" style="margin-right:auto;padding:0;border-radius:50%"></button><button id="mute" class="q" aria-label="Sound on or off">🔊</button><div id="streak" title="Days in a row with every task done" style="align-self:center;background:var(--today);border-radius:20px;padding:6px 14px;font-weight:800;font-size:18px">🔥 0</div></div>
+<div id="drawer" hidden><div id="shade"></div><div id="panel"><button id="menuClose" class="q" aria-label="Close menu" style="font-size:22px">✕</button><div id="myProfile" style="display:flex;flex-direction:column;align-items:center;gap:8px"></div><button id="tabFriends" aria-pressed="false">👥 Friends</button><button id="leadBtn" class="swrow" role="switch" aria-checked="false">👑 Leader mode<span class="sw"></span></button><button id="signOut" class="q" style="margin-top:auto">Sign out</button></div></div>
 <div id="friends" hidden>
 <h1>Friends</h1>
 <div class="box" style="white-space:normal"><h2>My friend code</h2><p id="myCode" style="overflow-wrap:anywhere;user-select:all"></p><button id="codeCopy">Copy my code</button>
@@ -655,6 +660,7 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-
 import {createUserWithEmailAndPassword,signInWithEmailAndPassword,sendPasswordResetEmail,EmailAuthProvider,linkWithCredential,updatePassword,getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,getDoc,setDoc,updateDoc,deleteDoc,addDoc,onSnapshot,writeBatch,query,where} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
+window.youmyLoaded=true;
 const app=initializeApp({apiKey:'AIzaSyCkbVTnQa0QNr92yLEXOL_5j-06SpcpEPM',authDomain:'youmy-2939f.firebaseapp.com',projectId:'youmy-2939f',storageBucket:'youmy-2939f.firebasestorage.app',messagingSenderId:'710300965615',appId:'1:710300965615:web:8c81e344159064e7fd991a'});
 const auth=getAuth(app);
 const fs=initializeFirestore(app,{ignoreUndefinedProperties:true,localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
@@ -735,6 +741,56 @@ function makeDb(uid){
   return {collection:()=>query([],null,0),doc:path=>({set:d=>soon(setDoc(ref(path),d)),update:d=>soon(updateDoc(ref(path),d)),delete:()=>soon(deleteDoc(ref(path)))})};
 }
 
+// ---------- pictures and usernames ----------
+const me={name:'',photo:''},people=new Map();
+function avatar(name,photo,size){
+  const a=el('span',{className:photo?'av':'av none'});
+  a.style.width=a.style.height=size+'px';a.style.fontSize=size/2+'px';
+  if(photo&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(photo))a.style.backgroundImage='url("'+photo+'")';
+  return a;
+}
+function paint(chip){
+  const p=people.get(chip.dataset.uid),name=p?.name||chip.dataset.fallback;
+  chip.replaceChildren(avatar(name,p?.photo,36),el('span',{textContent:name}));
+}
+// shows a person's latest picture and name, and keeps it up to date
+function chip(id,fallback){
+  const c=el('span',{className:'chip'});c.dataset.uid=id;c.dataset.fallback=fallback;
+  if(!people.has(id)){people.set(id,null);onSnapshot(doc(fs,'profiles',id),snap=>{people.set(id,snap.data()||null);document.querySelectorAll('.chip[data-uid="'+CSS.escape(id)+'"]').forEach(paint);const o=$('sendTo').querySelector('option[value="'+CSS.escape(id)+'"]');if(o&&snap.data()?.name)o.textContent=snap.data().name},()=>{})}
+  paint(c);return c;
+}
+function smallPhoto(file){
+  return new Promise((ok,no)=>{
+    const img=new Image(),url=URL.createObjectURL(file);
+    img.onload=()=>{const c=el('canvas',{width:128,height:128}),side=Math.min(img.width,img.height);
+      c.getContext('2d').drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,128,128);URL.revokeObjectURL(url);ok(c.toDataURL('image/jpeg',.8))};
+    img.onerror=()=>{URL.revokeObjectURL(url);no(new Error('not a picture'))};img.src=url;
+  });
+}
+async function profileSetup(uid,firstName){
+  const ref=doc(fs,'profiles',uid);me.name=firstName;
+  const pic=el('button',{type:'button',className:'q'}),change=el('button',{type:'button',className:'q',textContent:'📷 Change photo'}),file=el('input',{type:'file',accept:'image/*',hidden:true});
+  const input=el('input',{maxLength:30,placeholder:'Username'}),form=el('form'),note=el('p');
+  input.setAttribute('aria-label','Username');input.style.cssText='width:100%;flex:none';pic.setAttribute('aria-label','Edit your picture and username');pic.style.height='auto';
+  form.style.cssText='flex-direction:column;width:100%';form.append(input,el('button',{textContent:'Save name'}));
+  const label=el('b'),edit=el('div',{hidden:true}),hint=el('p',{textContent:'Tap your picture to edit'});
+  edit.style.cssText='display:flex;flex-direction:column;align-items:center;gap:8px;width:100%';edit.append(change,file,form,note);
+  $('myProfile').append(pic,label,hint,edit);pic.setAttribute('aria-expanded','false');
+  const show=()=>{$('menuBtn').replaceChildren(avatar(me.name,me.photo,46));pic.replaceChildren(avatar(me.name,me.photo,88));label.textContent=me.name;if(document.activeElement!==input)input.value=me.name};
+  show();$('menuBtn').setAttribute('aria-label','Open your profile and menu');
+  const save=async(data,done)=>{try{await setDoc(ref,data,{merge:true});note.textContent=done}catch(e){note.textContent='Not saved. Update the Firebase rules.'}};
+  pic.onclick=()=>{edit.hidden=!edit.hidden;hint.hidden=!edit.hidden;pic.setAttribute('aria-expanded',!edit.hidden)};
+  change.onclick=()=>{
+    if(navigator.userAgent.includes('YoumyApp')&&!navigator.userAgent.includes('YoumyApp2')){note.textContent='For now, change your photo on the Youmy website. It will show here too.';return}
+    file.click();
+  };
+  file.onchange=async()=>{if(!file.files[0])return;try{await save({photo:await smallPhoto(file.files[0])},'Photo saved ✓')}catch(e){note.textContent='That picture didn’t work. Try another one.'}file.value=''};
+  form.onsubmit=e=>{e.preventDefault();const name=input.value.trim();if(!name){note.textContent='Write a username first.';return}input.blur();save({name},'Name saved ✓')};
+  onSnapshot(ref,snap=>{const d=snap.data();if(d){me.name=d.name||me.name;me.photo=d.photo||''}show()});
+  // only give a first name to new accounts, so a chosen username is never replaced
+  try{const p=await getDoc(ref);if(!p.data()?.name)await setDoc(ref,{name:firstName},{merge:true})}catch(e){}
+}
+
 // ---------- leader mode ----------
 async function whyNot(to,err){
   if(err.code!=='permission-denied')return 'Not sent. Check your internet.';
@@ -748,8 +804,8 @@ function leader(uid,name){
   const off=el('button',{className:'swrow'}),again=el('button',{className:'q',textContent:'↻ Refresh'}),note=el('p'),list=el('div');
   off.append('👑 Leader mode',el('span',{className:'sw'}));off.setAttribute('role','switch');off.style.cssText='width:100%;background:var(--card);border:1px solid var(--line)';
   inner.append(off,again,el('h1',{textContent:'👑 My team today'}),note,list);page.append(inner);document.body.append(page);
-  const me=doc(fs,'profiles',uid);let on=false,friendDocs=[],stops=[];
-  const flip=v=>setDoc(me,{leader:v},{merge:true}).catch(()=>say('Couldn’t switch. Update the Firebase rules.'));
+  const mine=doc(fs,'profiles',uid);let on=false,friendDocs=[],stops=[];
+  const flip=v=>setDoc(mine,{leader:v},{merge:true}).catch(()=>say('Couldn’t switch. Update the Firebase rules.'));
   const slide=v=>[$('leadBtn'),off].forEach(b=>b.setAttribute('aria-checked',v));
   // let the knob finish sliding before the screen changes
   $('leadBtn').onclick=()=>{slide(true);sound([660,880]);setTimeout(()=>{$('drawer').hidden=true;flip(true)},350)};
@@ -760,10 +816,10 @@ function leader(uid,name){
     const input=el('input',{maxLength:150,placeholder:'New task for '+friend}),pick=el('select'),send=el('button',{textContent:'Send'}),form=el('form');
     input.setAttribute('aria-label','Task for '+friend);pick.setAttribute('aria-label','Task colour');
     [['green','🟢 50'],['yellow','🟡 100'],['red','🔴 250']].forEach(([v,t])=>pick.append(new Option(t,v)));
-    form.append(input,pick,send);box.append(el('h2',{textContent:friend}),tasks,prayers,form,out);
+    form.append(input,pick,send);const title=el('h2');title.append(chip(id,friend));box.append(title,tasks,prayers,form,out);
     form.onsubmit=async e=>{
       e.preventDefault();const title=input.value.trim();if(!title)return;send.disabled=true;out.textContent='Sending…';
-      try{await addDoc(collection(fs,'inbox',id,'tasks'),{from:uid,fromName:name,title,color:pick.value,sentAt:Date.now()});input.value='';out.textContent='Sent ✓';sound([520,780])}
+      try{await addDoc(collection(fs,'inbox',id,'tasks'),{from:uid,fromName:me.name,title,color:pick.value,sentAt:Date.now()});input.value='';out.textContent='Sent ✓';sound([520,780])}
       catch(err){out.textContent=await whyNot(id,err)}
       send.disabled=false;
     };
@@ -791,7 +847,7 @@ function leader(uid,name){
     friendDocs.forEach(d=>list.append(card(d.id,d.data().name)));
   }
   let known='';
-  onSnapshot(me,p=>{const v=!!p.data()?.leader;if(v!==on){on=v;draw()}});
+  onSnapshot(mine,p=>{const v=!!p.data()?.leader;if(v!==on){on=v;draw()}});
   onSnapshot(collection(fs,'users',uid,'friends'),snap=>{
     friendDocs=snap.docs;const ids=snap.docs.map(d=>d.id+d.data().name).join();
     if(ids!==known){known=ids;draw()}
@@ -816,10 +872,10 @@ function friends(uid,name){
     b.dataset.c=c;b.onclick=()=>{color=c;paint()};select.append(b);paint()});
   onSnapshot(collection(fs,'users',uid,'friends'),snap=>{
     const chosen=$('sendTo').value;
-    $('sendTo').replaceChildren(new Option(snap.size?'Choose a friend…':'Add a friend first',''),...snap.docs.map(d=>new Option(d.data().name,d.id)));
+    $('sendTo').replaceChildren(new Option(snap.size?'Choose a friend…':'Add a friend first',''),...snap.docs.map(d=>new Option(people.get(d.id)?.name||d.data().name,d.id)));
     $('sendTo').value=chosen;
     $('friendList').replaceChildren(...snap.docs.map(d=>{
-      const li=el('li'),n=el('span',{textContent:d.data().name}),x=el('button',{type:'button',className:'q',textContent:'Remove'});n.style.flex='1';
+      const li=el('li'),n=chip(d.id,d.data().name),x=el('button',{type:'button',className:'q',textContent:'Remove'});n.style.flex='1';
       x.onclick=()=>deleteDoc(d.ref);
       const on=!!d.data().share,share=el('button',{type:'button',textContent:on?'👁 They can see my progress: On':'👁 Let them see my progress: Off',className:on?'':'q'});
       share.style.width='100%';share.onclick=()=>updateDoc(d.ref,{share:!on}).catch(()=>say('Couldn’t change that.'));
@@ -841,7 +897,7 @@ function friends(uid,name){
     if(!to||!title){say('Choose a friend and write a task.');return}
     $('sendBtn').disabled=true;say('Sending…');
     try{
-      await addDoc(collection(fs,'inbox',to,'tasks'),{from:uid,fromName:name,title,color,sentAt:Date.now()});
+      await addDoc(collection(fs,'inbox',to,'tasks'),{from:uid,fromName:me.name,title,color,sentAt:Date.now()});
       $('sendTitle').value='';say('Sent ✓');sound([520,780]);
     }catch(err){say(await whyNot(to,err))}
     $('sendBtn').disabled=false;
@@ -887,10 +943,11 @@ onAuthStateChanged(auth,async user=>{
   const name=(user.displayName||user.email?.split('@')[0]||'Friend').slice(0,60);passwordButton(user);
   window.youmyApi={db:makeDb(user.uid),user:{id:async()=>user.uid}};
   (window.youmyWait||[]).forEach(([n,ok])=>ok(window.youmyApi[n]));
-  try{await setDoc(doc(fs,'profiles',user.uid),{name},{merge:true})}catch(e){say('Couldn’t save your profile. Check the Firebase rules.')}
+  profileSetup(user.uid,name);
   friends(user.uid,name);leader(user.uid,name);importOld(user.uid);
 });
 </script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
+<script>setTimeout(()=>{if(!window.youmyLoaded){const s=document.getElementById('status');s.textContent='Youmy couldn’t start. Open it at mohamedrawhy.github.io/Youmy and check your internet.'}},12000)</script>
 </body>
 </html>
