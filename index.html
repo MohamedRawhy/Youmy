@@ -89,6 +89,13 @@ nav button{padding:0 2px;font-size:14px}
 #sendTo:focus{outline:none;border-color:var(--accent)}#sendTo:active{transform:scale(.98)}
 #sendTo option{background:var(--card);color:var(--ink)}
 [dir=rtl] #sendTo{padding:0 18px 0 46px;background-position:left 18px center}
+.picker{display:flex;flex-direction:column;gap:8px}
+.picker button{display:flex;align-items:center;gap:10px;width:100%;min-height:58px;padding:8px 14px;background:var(--bg);color:var(--ink);border:2px solid var(--line);border-radius:18px;text-align:start}
+.picker button[aria-checked="true"]{border-color:var(--accent);background:var(--today)}
+.picker button[aria-checked="true"]::after{content:"✓";margin-inline-start:auto;width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--on);display:flex;align-items:center;justify-content:center;animation:bump .4s}
+.pills{display:flex;gap:8px;width:100%}
+.pills button{flex:1;padding:0 4px;background:var(--bg);color:var(--ink);border:2px solid var(--line);border-radius:30px}
+.pills button[aria-checked="true"]{border-color:var(--accent);background:var(--today)}
 @keyframes rise{from{opacity:0;transform:translateY(16px)}}
 @keyframes bump{40%{transform:scale(1.35)}}
 @keyframes grow{from{transform:scaleY(0)}}
@@ -650,6 +657,7 @@ async function start(){
 start();
 })();
 </script>
+<button id="ckToday" type="button" aria-label="Study time today">⏱️ <span>0:00</span></button>
 <div id="clock" hidden>
 <button id="ckBack" type="button">✕</button>
 <div id="ckTime">25:00</div>
@@ -660,6 +668,9 @@ start();
 <div class="ckRow"><button type="button" id="ckGo">▶ Start</button></div>
 </div>
 <style>
+#ckToday{position:fixed;right:0;bottom:calc(88px + env(safe-area-inset-bottom,0px));z-index:19;min-height:38px;padding:0 10px 0 12px;border-radius:20px 0 0 20px;border:1px solid var(--line);border-right:0;background:var(--card);color:var(--ink);font-size:14px;direction:ltr;font-variant-numeric:tabular-nums;box-shadow:0 4px 14px rgb(0 0 0/.2)}
+#ckToday.on{background:var(--today);color:var(--accent)}
+[dir=rtl] #ckToday{right:auto;left:0;border-radius:0 20px 20px 0;border:1px solid var(--line);border-left:0}
 #clock{position:fixed;inset:0;z-index:19;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:14px;padding:calc(20px + env(safe-area-inset-top,0px)) 20px 30px;color:#f5ecdf;background:radial-gradient(circle at 50% 32%,#c97a4e 0,#8c4a30 18%,#54301f 36%,#2d231c 58%,#1d1915 80%)}
 #clock[data-mode="break"]{background:radial-gradient(circle at 50% 32%,#8fa67c 0,#566b4d 20%,#34412f 38%,#252a21 60%,#1d1915 80%)}
 #clock h2{margin:0}#ckBack{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));left:14px;background:#29231d;color:#f5ecdf}
@@ -677,12 +688,22 @@ start();
 const $=id=>document.getElementById(id);
 let st={mode:'focus',session:1,end:0,left:0,study:25,rest:5},lock=null;
 try{Object.assign(st,JSON.parse(localStorage.getItem('clock')||'{}'))}catch(e){}
-const today=new Date().toDateString();if(st.day!==today){st.day=today;st.session=1}
+const today=new Date().toDateString();if(st.day!==today){st.day=today;st.session=1;st.spent=0;if(st.from)st.from=Date.now()}
+// add the running study time to today's total
+const commit=()=>{if(st.from){st.spent=(st.spent||0)+Math.max(0,Math.min(Date.now(),st.end||Date.now())-st.from);st.from=0}};
+function showSpent(){
+  const day=new Date().toDateString();if(st.day!==day){st.day=day;st.spent=0;st.session=1;if(st.from)st.from=Date.now()}
+  const ms=(st.spent||0)+(st.from?Math.max(0,Math.min(Date.now(),st.end)-st.from):0),sec=Math.floor(ms/1000),h=Math.floor(sec/3600),m=Math.floor(sec/60)%60,pad=n=>String(n).padStart(2,'0');
+  const text=(h?h+':'+pad(m):m)+':'+pad(sec%60),out=$('ckToday').lastElementChild;
+  if(out.textContent!==text)out.textContent=text;
+  $('ckToday').classList.toggle('on',!!st.from);
+}
 const save=()=>{try{localStorage.setItem('clock',JSON.stringify(st))}catch(e){}};
 const total=()=>(st.mode==='focus'?st.study:st.rest)*60000;
 const beep=n=>window.youmySound&&window.youmySound(n);
 const awake=async on=>{try{if(on&&!lock){lock=await navigator.wakeLock.request('screen');lock.onrelease=()=>{lock=null}}else if(!on&&lock){await lock.release()}}catch(e){}};
 function show(){
+  showSpent();
   const ms=st.end?Math.max(0,st.end-Date.now()):(st.left||total()),sec=Math.ceil(ms/1000);
   $('ckTime').textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');
   $('ckFill').style.width=Math.min(100,(1-ms/total())*100)+'%';
@@ -695,18 +716,19 @@ function show(){
   if($('ckSession').dataset.v!==s){$('ckSession').dataset.v=s;$('ckSession').textContent=s}
   if($('ckGo').dataset.v!==g){$('ckGo').dataset.v=g;$('ckGo').textContent=g}
 }
-function mode(m){st.mode=m;st.left=0;st.end=0;awake(false);save();show()}
+function mode(m){commit();st.mode=m;st.left=0;st.end=0;awake(false);save();show()}
 setInterval(()=>{
   if(st.end&&Date.now()>=st.end){
+    commit();
     if(st.mode==='break')st.session++;
-    st.mode=st.mode==='focus'?'break':'focus';st.left=0;st.end=Date.now()+total();save();
+    st.mode=st.mode==='focus'?'break':'focus';st.left=0;st.end=Date.now()+total();if(st.mode==='focus')st.from=Date.now();save();
     beep([784,988,1175,988,1175,1568]);if(navigator.vibrate)navigator.vibrate([300,150,300]);
   }
   show();
 },250);
 $('ckGo').onclick=()=>{
-  if(st.end){st.left=Math.max(1,st.end-Date.now());st.end=0;awake(false)}
-  else{st.end=Date.now()+(st.left||total());awake(true)}
+  if(st.end){commit();st.left=Math.max(1,st.end-Date.now());st.end=0;awake(false)}
+  else{st.end=Date.now()+(st.left||total());if(st.mode==='focus')st.from=Date.now();awake(true)}
   beep([660,880]);save();show();
 };
 $('ckFocus').onclick=()=>mode('focus');$('ckBreak').onclick=()=>mode('break');
@@ -715,6 +737,7 @@ $('ckFocus').onclick=()=>mode('focus');$('ckBreak').onclick=()=>mode('break');
   $(id).onchange=()=>{st[key]=Math.min(max,Math.max(1,Math.round(Number($(id).value))||st[key]));$(id).value=st[key];if(!st.end)st.left=0;save();show()};
 });
 $('clockBtn').onclick=()=>{$('drawer').hidden=true;$('clock').hidden=false;show()};
+$('ckToday').onclick=()=>{$('clock').hidden=false;show()};
 $('ckBack').onclick=()=>{$('clock').hidden=true};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&st.end)awake(true)});
 show();
@@ -795,6 +818,50 @@ db.collection(base).where('type','==','remember').onSnapshot(snap=>{
   cards.forEach((c,id)=>{if(!seen.has(id)&&!timers.has(id)&&!snap.metadata.fromCache){c.box.remove();cards.delete(id);data.delete(id)}});
   $('rmList').disabled=$('rmNote').disabled=false;
 });
+})();
+</script>
+<style>
+select{display:none!important}
+.picker{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;width:100%;background:var(--today);color:var(--ink);border-radius:18px;padding:0 18px}
+.picker::after{content:"⌄";color:var(--accent);font-size:22px;line-height:1}
+form .picker{width:auto;flex:none}
+#sheet{position:fixed;inset:0;z-index:25;display:flex;align-items:flex-end;justify-content:center;background:rgb(0 0 0/.55);animation:fade .2s}
+#sheet>div{width:100%;max-width:540px;max-height:75%;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:28px 28px 0 0;padding:10px 14px calc(18px + env(safe-area-inset-bottom,0px));animation:up .3s cubic-bezier(.2,1,.3,1)}
+#sheet hr{width:44px;height:5px;border:0;border-radius:5px;background:var(--line);margin:4px auto 12px}
+#sheet button{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;margin-bottom:8px;border-radius:18px;background:var(--bg);color:var(--ink);text-align:start;font-size:17px}
+#sheet button[aria-pressed="true"]{background:var(--today);outline:2px solid var(--accent)}
+#sheet button[aria-pressed="true"]::after{content:"✓";margin-inline-start:auto;color:var(--accent);font-size:20px}
+@keyframes up{from{transform:translateY(100%)}}@keyframes fade{from{opacity:0}}
+</style>
+<script>
+(function(){
+const el=(tag,props)=>Object.assign(document.createElement(tag),props||{});
+function open(select,done){
+  const back=el('div',{id:'sheet'}),panel=el('div');panel.append(el('hr'));
+  const options=[...select.options].filter((o,i,all)=>o.value!==''||all.length===1);
+  options.forEach(o=>{
+    const row=el('button',{type:'button'});
+    const face=o.value&&document.querySelector('.chip[data-uid="'+CSS.escape(o.value)+'"] .av');
+    if(face)row.append(face.cloneNode(true));
+    row.append(el('span',{textContent:o.textContent}));
+    row.setAttribute('aria-pressed',o.value===select.value);
+    row.onclick=()=>{select.value=o.value;select.dispatchEvent(new Event('change',{bubbles:true}));done();back.remove()};
+    panel.append(row);
+  });
+  back.append(panel);back.onclick=e=>{if(e.target===back)back.remove()};
+  document.body.append(back);
+}
+function enhance(select){
+  if(select.dataset.picker)return;select.dataset.picker='1';
+  const button=el('button',{type:'button',className:'picker'}),text=el('span');button.append(text);
+  const sync=()=>{const t=select.options[select.selectedIndex]?.textContent||'';if(text.textContent!==t)text.textContent=t};
+  button.onclick=()=>open(select,sync);
+  select.after(button);sync();
+  new MutationObserver(()=>setTimeout(sync,0)).observe(select,{childList:true,subtree:true,characterData:true});
+}
+const all=()=>document.querySelectorAll('select').forEach(enhance);
+new MutationObserver(all).observe(document.body,{childList:true,subtree:true});
+all();
 })();
 </script>
 <script>
@@ -973,6 +1040,19 @@ async function profileSetup(uid,firstName){
   try{const p=await getDoc(ref);if(!p.data()?.name)await setDoc(ref,{name:firstName},{merge:true})}catch(e){}
 }
 
+// shows a <select> as tappable choices, so Android's grey pop-up never appears
+function choices(select,cls,face){
+  const box=el('div',{className:cls});box.setAttribute('role','radiogroup');select.hidden=true;select.after(box);
+  const draw=()=>{
+    const all=[...select.options],real=all.filter(o=>o.value);
+    box.replaceChildren(...(real.length?real:all).map(o=>{
+      const b=el('button',{type:'button',disabled:!o.value});b.setAttribute('role','radio');b.setAttribute('aria-checked',!!o.value&&select.value===o.value);
+      b.append(face(o));b.onclick=()=>{select.value=o.value;draw()};return b;
+    }));
+  };
+  new MutationObserver(draw).observe(select,{childList:true,subtree:true,characterData:true});draw();return box;
+}
+
 // ---------- leader mode ----------
 async function whyNot(to,err){
   if(err.code!=='permission-denied')return 'Not sent. Check your internet.';
@@ -998,7 +1078,7 @@ function leader(uid,name){
     const input=el('input',{maxLength:150,placeholder:'New task for '+friend}),pick=el('select'),send=el('button',{textContent:'Send'}),form=el('form');
     input.setAttribute('aria-label','Task for '+friend);pick.setAttribute('aria-label','Task colour');
     [['green','🟢 50'],['yellow','🟡 100'],['red','🔴 250']].forEach(([v,t])=>pick.append(new Option(t,v)));
-    form.append(input,pick,send);const title=el('h2');title.append(chip(id,friend));box.append(title,tasks,prayers,form,out);
+    form.append(input,pick,send);choices(pick,'pills',o=>o.text);const title=el('h2');title.append(chip(id,friend));box.append(title,tasks,prayers,form,out);
     form.onsubmit=async e=>{
       e.preventDefault();const title=input.value.trim();if(!title)return;send.disabled=true;out.textContent='Sending…';
       try{await addDoc(collection(fs,'inbox',id,'tasks'),{from:uid,fromName:me.name,title,color:pick.value,sentAt:Date.now()});input.value='';out.textContent='Sent ✓';sound([520,780])}
@@ -1006,7 +1086,7 @@ function leader(uid,name){
       send.disabled=false;
     };
     const now=new Date(),day=(now.getDay()+6)%7,week=ymd(new Date(now.getFullYear(),now.getMonth(),now.getDate()-day)),items=collection(fs,'users',id,'items');
-    const locked=()=>{tasks.replaceChildren(el('p',{textContent:'🔒 Ask '+friend+' to open Friends and turn on “Let them see my progress”, then tap Refresh.'}));prayers.textContent=''};
+    const locked=()=>{tasks.replaceChildren(el('p',{textContent:'🔒 Ask '+(people.get(id)?.name||friend)+' to open Friends and turn on “Let them see my progress”, then tap Refresh.'}));prayers.textContent=''};
     tasks.textContent='Loading…';
     stops.push(onSnapshot(query(items,where('type','==','task'),where('week','==',week)),snap=>{
       const mine=snap.docs.map(d=>d.data()).filter(t=>t.day===day).sort((a,b)=>a.created-b.created),done=mine.filter(t=>t.done).length;
@@ -1052,6 +1132,7 @@ function friends(uid,name){
   Object.entries(colors).forEach(([c,label])=>{const b=el('button',{type:'button',className:'q',textContent:label});b.style.flex='1';
     const paint=()=>[...select.children].forEach(x=>x.style.background=x.dataset.c===color?'var(--today)':'none');
     b.dataset.c=c;b.onclick=()=>{color=c;paint()};select.append(b);paint()});
+  choices($('sendTo'),'picker',o=>o.value?chip(o.value,o.text):o.text);
   onSnapshot(collection(fs,'users',uid,'friends'),snap=>{
     const chosen=$('sendTo').value;
     $('sendTo').replaceChildren(new Option(snap.size?'Choose a friend…':'Add a friend first',''),...snap.docs.map(d=>new Option(people.get(d.id)?.name||d.data().name,d.id)));
