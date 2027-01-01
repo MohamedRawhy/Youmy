@@ -26,13 +26,18 @@ jobs:
           android {
             namespace 'youmy'
             compileSdk 34
-            defaultConfig { applicationId 'io.github.mohamedrawhy.youmy.standalone'; minSdk 24; targetSdk 34; versionCode 1; versionName '1.0' }
+            defaultConfig { applicationId 'io.github.mohamedrawhy.youmy.standalone'; minSdk 24; targetSdk 34; versionCode 2; versionName '1.1' }
             compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
           }
           END
           cat > a/app/src/main/AndroidManifest.xml <<'END'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+            <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+            <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
+            <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+            <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
             <application android:label="Youmy" android:icon="@drawable/icon" android:theme="@android:style/Theme.Material.NoActionBar">
               <activity android:name=".Main" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden|uiMode" android:windowSoftInputMode="adjustResize">
                 <intent-filter>
@@ -40,6 +45,9 @@ jobs:
                   <category android:name="android.intent.category.LAUNCHER"/>
                 </intent-filter>
               </activity>
+              <receiver android:name=".Ring" android:exported="false">
+                <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter>
+              </receiver>
             </application>
           </manifest>
           END
@@ -49,12 +57,35 @@ jobs:
           import android.content.Intent;
           import android.os.Build;
           import android.os.Bundle;
+          import android.net.Uri;
+          import android.provider.AlarmClock;
+          import android.widget.Toast;
           import android.view.*;
           import android.webkit.*;
           import android.widget.FrameLayout;
 
           public class Main extends Activity {
             private WebView web;
+            private ValueCallback<Uri[]> picked;
+
+            public class Bridge {
+              @JavascriptInterface public void sync(String json) { Ring.plan(Main.this, json); }
+              @JavascriptInterface public void alarm(int hour, int minute, String title) {
+                runOnUiThread(() -> {
+                  Intent i = new Intent(AlarmClock.ACTION_SET_ALARM)
+                    .putExtra(AlarmClock.EXTRA_HOUR, hour).putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                    .putExtra(AlarmClock.EXTRA_MESSAGE, title).putExtra(AlarmClock.EXTRA_SKIP_UI, true);
+                  try { startActivity(i); } catch (Exception e) { Toast.makeText(Main.this, "No clock app found", Toast.LENGTH_LONG).show(); }
+                });
+              }
+            }
+            @Override protected void onActivityResult(int request, int result, Intent data) {
+              super.onActivityResult(request, result, data);
+              if (request == 1 && picked != null) {
+                picked.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+                picked = null;
+              }
+            }
             @Override protected void onCreate(Bundle state) {
               super.onCreate(state);
               FrameLayout root = new FrameLayout(this);
@@ -74,8 +105,17 @@ jobs:
               s.setJavaScriptEnabled(true);
               s.setDomStorageEnabled(true);
               s.setMediaPlaybackRequiresUserGesture(false);
-              s.setUserAgentString(s.getUserAgentString() + " YoumyApp");
-              web.setWebChromeClient(new WebChromeClient());
+              s.setUserAgentString(s.getUserAgentString() + " YoumyApp YoumyApp2");
+              web.addJavascriptInterface(new Bridge(), "YoumyNative");
+              if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
+              web.setWebChromeClient(new WebChromeClient() {
+                @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                  if (picked != null) picked.onReceiveValue(null);
+                  picked = callback;
+                  try { startActivityForResult(params.createIntent(), 1); } catch (Exception e) { picked = null; return false; }
+                  return true;
+                }
+              });
               web.setWebViewClient(new WebViewClient() {
                 @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                   if ("mohamedrawhy.github.io".equals(r.getUrl().getHost())) return false;
@@ -98,6 +138,61 @@ jobs:
             }
             @Override public void onBackPressed() {
               if (web.canGoBack()) web.goBack(); else super.onBackPressed();
+            }
+          }
+          END
+          cat > a/app/src/main/java/youmy/Ring.java <<'END'
+          package youmy;
+          import android.app.*;
+          import android.content.*;
+          import android.os.Build;
+          import org.json.*;
+
+          public class Ring extends BroadcastReceiver {
+            @Override public void onReceive(Context c, Intent in) {
+              if (Intent.ACTION_BOOT_COMPLETED.equals(in.getAction())) {
+                plan(c, c.getSharedPreferences("notes", 0).getString("list", "[]"));
+                return;
+              }
+              NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+              Notification.Builder b;
+              if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(new NotificationChannel("youmy", "Reminders", NotificationManager.IMPORTANCE_HIGH));
+                b = new Notification.Builder(c, "youmy");
+              } else {
+                b = new Notification.Builder(c).setDefaults(Notification.DEFAULT_ALL).setPriority(Notification.PRIORITY_HIGH);
+              }
+              PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, Main.class), PendingIntent.FLAG_IMMUTABLE);
+              b.setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle(in.getStringExtra("title"))
+                .setContentText("Youmy").setContentIntent(open).setAutoCancel(true);
+              nm.notify(in.getIntExtra("code", 1), b.build());
+            }
+
+            static void plan(Context c, String json) {
+              SharedPreferences p = c.getSharedPreferences("notes", 0);
+              AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+              try {
+                JSONArray old = new JSONArray(p.getString("list", "[]"));
+                for (int i = 0; i < old.length(); i++) am.cancel(pending(c, old.getJSONObject(i)));
+                JSONArray next = new JSONArray(json);
+                for (int i = 0; i < next.length(); i++) {
+                  JSONObject o = next.getJSONObject(i);
+                  long at = o.getLong("at");
+                  if (at <= System.currentTimeMillis()) continue;
+                  if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(c, o));
+                  else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(c, o));
+                }
+                p.edit().putString("list", json).apply();
+              } catch (JSONException e) {
+                android.util.Log.w("Youmy", e);
+              }
+            }
+
+            private static PendingIntent pending(Context c, JSONObject o) throws JSONException {
+              int code = o.getString("id").hashCode();
+              Intent i = new Intent(c, Ring.class).setAction("youmy." + o.getString("id"))
+                .putExtra("title", o.getString("title")).putExtra("code", code);
+              return PendingIntent.getBroadcast(c, code, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             }
           }
           END
