@@ -103,6 +103,11 @@ nav button{padding:0 2px;font-size:14px}
 .goalRing .arc{stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .8s ease,opacity .3s}
 .goalRing b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:36px;direction:ltr}
 #bars .studied{font-size:11px;font-weight:800;color:var(--accent);white-space:nowrap;direction:ltr}
+.month{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:12px}.month small{color:var(--muted);font-size:12px}
+.month button{min-width:0;min-height:58px;padding:2px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--bg);color:var(--muted);border:2px solid transparent;border-radius:12px;font-weight:400}
+.month button.has{background:var(--today);color:var(--ink)}.month button[aria-pressed="true"]{border-color:var(--accent)}
+.month button b{font-size:14px}.month button span{font-size:10px;direction:ltr;white-space:nowrap}
+.monthDay{margin-top:14px;text-align:start}.monthDay p{overflow-wrap:anywhere}
 @keyframes rise{from{opacity:0;transform:translateY(16px)}}
 @keyframes bump{40%{transform:scale(1.35)}}
 @keyframes grow{from{transform:scaleY(0)}}
@@ -142,7 +147,7 @@ nav button{padding:0 2px;font-size:14px}
 <h2 style="margin-top:16px">🕋 Prayers · 100 points each</h2>
 <div id="pray" class="pray"></div>
 <details id="yBox" hidden><summary id="yTitle">Yesterday</summary><ul id="yList" class="tasks"></ul><p>Yesterday’s prayers</p><div id="yPray" class="pray"></div></details>
-<div style="background:var(--card);border-radius:16px;padding:14px;margin-top:12px"><label for="note"><b>What did I do today?</b></label>
+<div hidden style="background:var(--card);border-radius:16px;padding:14px;margin-top:12px"><label for="note"><b>What did I do today?</b></label>
 <textarea id="note" rows="4" maxlength="3000" disabled style="width:100%;margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card);color:var(--ink);font:inherit;resize:vertical"></textarea>
 <p id="noteStatus" role="status"></p></div>
 </div>
@@ -679,7 +684,6 @@ start();
 <div class="ckIn"><small id="ckLabel">Focus time</small><div id="ckTime">25:00</div></div></div>
 <div id="ckModes"><button type="button" id="ckFocus">Focus</button><button type="button" id="ckBreak">Break</button></div>
 <p id="ckSession"></p>
-<div id="ckDots" aria-hidden="true"></div>
 <div class="ckRow" id="ckSet"><label><span>Study minutes</span><input id="ckStudyMin" type="number" min="1" max="180" value="25"></label><label><span>Break minutes</span><input id="ckBreakMin" type="number" min="1" max="60" value="5"></label></div>
 <div class="ckRow"><button type="button" id="ckGo">▶ Start</button></div>
 </div>
@@ -711,8 +715,6 @@ start();
 #clock #ckModes button{min-width:104px;background:none;color:#c99b86}#clock #ckModes button[aria-pressed="true"]{background:#ffeadb;color:#3a160a}
 #ckSession{display:none}
 #clock #ckGo{flex:0 0 auto;min-width:150px;background:#ff9463;color:#3a160a;box-shadow:0 6px 24px rgb(255 148 99/.35)}
-#ckDots{position:absolute;right:16px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:12px}
-#ckDots i{width:8px;height:8px;border-radius:50%;background:rgb(255 225 205/.18)}#ckDots i.now{background:#ff9463}
 </style>
 <script>
 (function(){
@@ -752,7 +754,6 @@ function show(){
   $('ckKnob').setAttribute('transform','rotate('+left*360+' 150 150)');
   const label=st.mode==='focus'?'Focus time':'Break time';
   if($('ckLabel').dataset.v!==label){$('ckLabel').dataset.v=label;$('ckLabel').textContent=label}
-  if($('ckDots').dataset.v!==String(st.session)){$('ckDots').dataset.v=st.session;$('ckDots').replaceChildren(...[0,1,2,3,4,5].map(i=>{const d=document.createElement('i');if(i===(st.session-1)%6)d.className='now';return d}))}
   $('clock').dataset.mode=st.mode;
   const until=st.end&&st.mode==='focus'?st.end:0;
   if(until!==(window.youmyStudy||0)){window.youmyStudy=until;window.dispatchEvent(new Event('youmystudy'))}
@@ -804,6 +805,8 @@ show();
 #remember li input[type=checkbox]{flex:none;width:24px;height:24px;min-height:0;accent-color:var(--accent)}
 #remember li span{flex:1;min-width:0;overflow-wrap:anywhere}#remember li{margin-bottom:6px}
 #remember form input{flex:1}
+#remember .rmGrip{display:block;width:100%;min-height:34px;margin:-10px 0 6px;background:none;color:var(--muted);font-size:26px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+#remember .box.lifted{position:relative;z-index:2;animation:none;border-color:var(--accent);box-shadow:0 14px 30px rgb(0 0 0/.35)}
 </style>
 <script>
 (async function(){
@@ -821,7 +824,9 @@ function card(id){
   const box=el('div',{className:'box'}),title=el('input',{className:'rmTitle',maxLength:80,placeholder:list?'List name':'Note title'});
   const del=el('button',{type:'button',className:'q',textContent:'Delete'});
   let ul,area;
-  box.append(title);
+  const grip=el('button',{type:'button',className:'rmGrip',textContent:'≡'});grip.setAttribute('aria-label','Drag to move');
+  grip.onpointerdown=e=>drag(e,box);
+  box.dataset.id=id;box.append(grip,title);
   title.oninput=()=>{d().title=title.value;later(id)};
   if(list){
     ul=el('ul');const form=el('form'),input=el('input',{maxLength:200,placeholder:'New item'});
@@ -853,15 +858,50 @@ function paint(id){
     li.append(box,text,x);return li;
   }));
 }
+const place=d=>d.order??-d.created;
+let dragging=false;
+function arrange(){
+  if(dragging||$('rmCards').contains(document.activeElement))return;
+  const want=[...cards.keys()].sort((a,b)=>place(data.get(a))-place(data.get(b))),have=[...$('rmCards').children].map(x=>x.dataset.id);
+  if(want.join()!==have.join())want.forEach(id=>$('rmCards').append(cards.get(id).box));
+}
+// the other blocks move around the one being held
+function drag(e,box){
+  e.preventDefault();document.activeElement?.blur();dragging=true;
+  const start=e.clientY;let y=start,shift=0;
+  box.classList.add('lifted');
+  const update=()=>{
+    for(;;){
+      const prev=box.previousElementSibling,next=box.nextElementSibling,before=box.offsetTop;
+      if(prev&&y<prev.getBoundingClientRect().top+prev.offsetHeight/2)box.after(prev);
+      else if(next&&y>next.getBoundingClientRect().top+next.offsetHeight/2)box.before(next);
+      else break;
+      shift+=box.offsetTop-before;
+    }
+    box.style.transform='translateY('+(y-start-shift)+'px) scale(1.02)';
+  };
+  const move=ev=>{y=ev.clientY;update()};
+  const scroll=setInterval(()=>{
+    const page=$('remember'),step=y<90?-12:y>innerHeight-90?12:0;
+    if(step){const was=page.scrollTop;page.scrollTop+=step;shift-=page.scrollTop-was;update()}
+  },30);
+  const end=()=>{
+    clearInterval(scroll);removeEventListener('pointermove',move);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);
+    box.classList.remove('lifted');box.style.transform='';dragging=false;
+    [...$('rmCards').children].forEach((x,i)=>{const id=x.dataset.id,d=data.get(id);if(d&&d.order!==i){data.set(id,{...d,order:i});save(id)}});
+  };
+  addEventListener('pointermove',move);addEventListener('pointerup',end);addEventListener('pointercancel',end);
+}
 function add(kind){
   const id='r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-  data.set(id,{type:'remember',kind,title:'',text:'',items:[],created:Date.now()});paint(id);save(id);cards.get(id).title.focus();
+  data.set(id,{type:'remember',kind,title:'',text:'',items:[],created:Date.now(),order:Math.min(0,...[...data.values()].map(place))-1});paint(id);save(id);cards.get(id).title.focus();
 }
 $('rmList').onclick=()=>add('list');$('rmNote').onclick=()=>add('note');
 db.collection(base).where('type','==','remember').onSnapshot(snap=>{
   const seen=new Set();
   snap.docs.map(d=>({id:d.id,v:d.data()})).sort((a,b)=>a.v.created-b.v.created).forEach(({id,v})=>{seen.add(id);if(!timers.has(id)){data.set(id,v);paint(id)}});
   cards.forEach((c,id)=>{if(!seen.has(id)&&!timers.has(id)&&!snap.metadata.fromCache){c.box.remove();cards.delete(id);data.delete(id)}});
+  arrange();
   $('rmList').disabled=$('rmNote').disabled=false;
 });
 })();
@@ -1038,24 +1078,50 @@ const pad=n=>String(n).padStart(2,'0'),ymd=d=>d.getFullYear()+'-'+pad(d.getMonth
 let tasks=[],prayers=[];
 const worth=t=>({yellow:100,red:250}[t.color]||50);
 const gain=t=>t.subs?.length?Math.round(worth(t)*t.subs.filter(x=>x.done).length/t.subs.length):t.done?worth(t):0;
+let notes=[],study=[],picked='';
+const node=(tag,props)=>Object.assign(document.createElement(tag),props||{});
+const keyOf=t=>{const [y,m,d]=t.week.split('-').map(Number);return ymd(new Date(y,m-1,d+t.day))};
+const short=ms=>{const m=Math.floor(ms/60000),h=Math.floor(m/60);return h?h+'h'+pad(m%60):m+'m'};
+function info(key){
+  const mine=tasks.filter(t=>keyOf(t)===key),done=mine.filter(t=>t.done),open=mine.filter(t=>!t.done);
+  const prayed=Object.values(prayers.find(p=>p.date===key)?.done||{}).filter(Boolean).length;
+  const note=(notes.find(n=>keyOf(n)===key)?.text||'').trim();
+  const ms=study.filter(x=>x.date===key).reduce((n,x)=>n+x.ms,0);
+  return {done,open,prayed,note,ms,points:mine.reduce((n,t)=>n+gain(t),0)+prayed*100};
+}
 function draw(){
-  const now=new Date(),first=new Date(now.getFullYear(),now.getMonth()-1,1),month=ymd(first).slice(0,7),days={};
-  const day=k=>days[k]||(days[k]=0);
-  let done=0,open=0,prayed=0;
-  tasks.forEach(t=>{const [y,m,d]=t.week.split('-').map(Number),k=ymd(new Date(y,m-1,d+t.day));if(!k.startsWith(month))return;t.done?done++:open++;day(k);days[k]+=gain(t)});
-  prayers.forEach(p=>{if(!p.date.startsWith(month))return;const n=Object.values(p.done).filter(Boolean).length;prayed+=n;day(p.date);days[p.date]+=n*100});
-  const total=Object.values(days).reduce((a,b)=>a+b,0),best=Object.entries(days).sort((a,b)=>b[1]-a[1])[0];
-  const name=first.toLocaleDateString(document.documentElement.lang==='ar'?'ar-EG-u-nu-latn':'en-GB',{month:'long',year:'numeric'});
-  const line=text=>Object.assign(document.createElement('p'),{textContent:text});
-  const head=Object.assign(document.createElement('h2'),{textContent:name}),points=Object.assign(document.createElement('b'),{textContent:total});
-  points.style.cssText='font-size:40px;color:var(--accent)';
-  $('monthOut').replaceChildren(head,...(total||done||open?[points,line('points'),line(done+' tasks done · '+open+' still open'),line('Prayers ticked: '+prayed),line('Best day: '+Number(best[0].slice(8))+' · '+best[1]+' points')]:[line('Nothing saved for last month.')]));
+  const now=new Date(),first=new Date(now.getFullYear(),now.getMonth()-1,1),y=first.getFullYear(),m=first.getMonth();
+  const count=new Date(y,m+1,0).getDate(),keys=Array.from({length:count},(_,i)=>ymd(new Date(y,m,i+1))),days=keys.map(info);
+  const sum=f=>days.reduce((n,d)=>n+f(d),0),top=Math.max(...days.map(d=>d.points));
+  const ar=document.documentElement.lang==='ar',local=ar?'ar-EG-u-nu-latn':'en-GB';
+  const line=text=>node('p',{textContent:text});
+  const head=node('h2',{textContent:first.toLocaleDateString(local,{month:'long',year:'numeric'})}),total=node('b',{textContent:sum(d=>d.points)});
+  total.style.cssText='font-size:40px;color:var(--accent)';
+  const grid=node('div',{className:'month'});
+  ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].forEach(n=>grid.append(node('small',{textContent:n})));
+  for(let i=0;i<(first.getDay()+6)%7;i++)grid.append(node('span'));
+  days.forEach((d,i)=>{
+    const b=node('button',{type:'button',className:d.points?'has':''});
+    b.setAttribute('aria-pressed',picked===keys[i]);b.setAttribute('aria-label','Day '+(i+1)+', '+d.points+' points');
+    b.append(node('b',{textContent:i+1}),node('span',{textContent:d.points||'·'}),node('span',{textContent:d.ms>=60000?short(d.ms):''}));
+    b.onclick=()=>{picked=keys[i];draw()};grid.append(b);
+  });
+  const detail=node('div',{className:'monthDay'}),i=keys.indexOf(picked);
+  if(i<0)detail.append(line('Tap a day to see its review.'));
+  else{
+    const d=days[i],title=node('h2',{textContent:new Date(y,m,i+1).toLocaleDateString(local,{weekday:'long',day:'numeric',month:'long'})});
+    const list=(label,items)=>{const out=[node('b',{textContent:label})];if(!items.length)out.push(line('none'));
+      items.forEach(t=>{const p=line(({yellow:'🟡',red:'🔴'}[t.color]||'🟢')+' '+t.title);p.dataset.raw='1';out.push(p)});return out};
+    const note=line(d.note||'none');if(d.note)note.dataset.raw='1';
+    detail.append(title,line(d.points+' points'),...list('Done',d.done),...list('Still open',d.open),line('Prayers: '+d.prayed+' of 5'),line('Study time: '+short(d.ms)),node('b',{textContent:'Note'}),note);
+  }
+  $('monthOut').replaceChildren(head,total,line('points'),line(sum(d=>d.done.length)+' tasks done · '+sum(d=>d.open.length)+' still open'),line('Prayers ticked: '+sum(d=>d.prayed)),line('Study time: '+short(sum(d=>d.ms))),grid,detail);
 }
 $('monthBtn').onclick=()=>{const out=$('monthOut');out.hidden=!out.hidden;if(!out.hidden)draw()};
 const db=await window.claude.use('db'),user=await window.claude.use('user');
 const base='data/users/'+await user.id();
 const watch=(type,set)=>db.collection(base).where('type','==',type).onSnapshot(s=>{set(s.docs.map(d=>d.data()));$('monthBtn').disabled=false;if(!$('monthOut').hidden)draw()});
-watch('task',v=>tasks=v);watch('prayer',v=>prayers=v);
+watch('task',v=>tasks=v);watch('prayer',v=>prayers=v);watch('note',v=>notes=v);watch('study',v=>study=v);
 })();
 </script>
 <script>
@@ -1101,7 +1167,7 @@ btn.onclick=()=>{try{localStorage.setItem('lang',ar?'en':'ar')}catch(e){}locatio
 if(!ar)return;
 document.documentElement.lang='ar';document.documentElement.dir='rtl';
 const T={};`🎲 Choose for me=🎲 اختر لي|Choose for me=اختر لي|➕ Insert=➕ أدخل|🎲 Choose=🎲 اختر|One word per line=كلمة في كل سطر|Add words=أضف الكلمات|⏰ My notifications=⏰ تنبيهاتي|My notifications=تنبيهاتي|Title=العنوان|Add notification=أضف تنبيهاً|⏰ Make it an alarm=⏰ حوّله إلى منبّه|⏰ Alarm set in your Clock app=⏰ تم ضبط المنبّه في تطبيق الساعة|🔔 Waiting=🔔 في الانتظار|✓ Done=✓ انتهى|📅 Review last month=📅 مراجعة الشهر الماضي|Nothing saved for last month.=لا يوجد شيء محفوظ للشهر الماضي.|📌 Remember to=📌 تذكّر أن|Remember to=تذكّر أن|No points here, just things to remember.=لا توجد نقاط هنا، مجرد أشياء لتتذكرها.|➕ Add list=➕ أضف قائمة|📝 Add note=📝 أضف ملاحظة|List name=اسم القائمة|Note title=عنوان الملاحظة|New item=عنصر جديد|Write your note=اكتب ملاحظتك|study mode=وضع المذاكرة|⏱️ Study clock=⏱️ ساعة المذاكرة|Focus=تركيز|Break=استراحة|Focus time=وقت التركيز|Break time=وقت الاستراحة|Study & Deep Work=مذاكرة وتركيز|Study minutes=دقائق المذاكرة|Break minutes=دقائق الاستراحة|▶ Start=▶ ابدأ|■ Stop=■ إيقاف|⚙️ Settings=⚙️ الإعدادات|Sound=الصوت|Today=اليوم|☀️ Today=☀️ اليوم|🗓️ My week=🗓️ أسبوعي|📊 Review=📊 المراجعة|🎯 Goals=🎯 الأهداف|My week=أسبوعي|Goals=الأهداف|Friends=الأصدقاء|👥 Friends=👥 الأصدقاء|👑 Leader mode=👑 وضع القائد|Sign out=تسجيل الخروج|🔑 App password=🔑 كلمة مرور التطبيق|Monday=الاثنين|Tuesday=الثلاثاء|Wednesday=الأربعاء|Thursday=الخميس|Friday=الجمعة|Saturday=السبت|Sunday=الأحد|Mon=اثنين|Tue=ثلاثاء|Wed=أربعاء|Thu=خميس|Fri=جمعة|Sat=سبت|Sun=أحد|Fajr=الفجر|Dhuhr=الظهر|Asr=العصر|Maghrib=المغرب|Isha=العشاء|points today=نقطة اليوم|points=نقطة|No tasks for today. You can add some in My week.=لا توجد مهام اليوم. أضف مهامك من «أسبوعي».|🕋 Prayers · 100 points each=🕋 الصلوات · 100 نقطة لكل صلاة|What did I do today?=ماذا فعلت اليوم؟|Tap a task to edit or delete it.=اضغط على المهمة لتعديلها أو حذفها.|New task=مهمة جديدة|Add=إضافة|Save=حفظ|Delete=حذف|Cancel=إلغاء|Delete?=تأكيد الحذف؟|Tap again to delete=اضغط مرة أخرى للحذف|Undo=تراجع|➕ Subtasks=➕ مهام فرعية|One subtask per line=مهمة فرعية في كل سطر|Saving…=جارٍ الحفظ…|Saved.=تم الحفظ.|Deleted.=تم الحذف.|Loading your tasks…=جارٍ تحميل مهامك…|Still loading… check your internet.=ما زال التحميل… تأكد من الإنترنت.|Your week=أسبوعك|Last week=الأسبوع الماضي|This week=هذا الأسبوع|Tap a day to see its review.=اضغط على يوم لرؤية مراجعته.|Your notes this week=ملاحظاتك هذا الأسبوع|No notes yet.=لا توجد ملاحظات بعد.|Your first points are waiting.=نقاطك الأولى في انتظارك.|Nothing saved for last week.=لا يوجد شيء محفوظ للأسبوع الماضي.|💰 My money=💰 أموالي|You have=لديك|In:=الداخل:|· Out:=· الخارج:|Amount=المبلغ|Note (optional)=ملاحظة (اختياري)|+ Money in=+ مال داخل|− Money out=− مال خارج|Goal, e.g. Read pages=الهدف، مثل: قراءة صفحات|Target=المطلوب|Add goal=إضافة هدف|Finished 🏆=المكتملة 🏆|My friend code=كود الصداقة|Copy my code=انسخ الكود|Add a friend=أضف صديقاً|You must both add each other.=يجب أن يضيف كل منكما الآخر.|Paste your friend’s code=الصق كود صديقك|Remove=إزالة|Send to a friend’s Today=أرسل مهمة إلى يوم صديقك|Task=المهمة|Send task=أرسل المهمة|Send=إرسال|Choose a friend…=اختر صديقاً…|Add a friend first=أضف صديقاً أولاً|👁 They can see my progress: On=👁 يمكنه رؤية تقدمي: نعم|👁 Let them see my progress: Off=👁 السماح برؤية تقدمي: لا|Receive a task=استلام مهمة|Send a task=إرسال مهمة|Copy message=انسخ الرسالة|Add to today=أضف إلى اليوم|👑 My team today=👑 فريقي اليوم|↻ Refresh=↻ تحديث|No tasks today yet.=لا توجد مهام اليوم بعد.|Friends can’t send you tasks while this is on.=لن يستطيع أصدقاؤك إرسال مهام إليك أثناء تشغيل هذا الوضع.|📷 Change photo=📷 تغيير الصورة|Username=اسم المستخدم|Save name=حفظ الاسم|Tap your picture to edit=اضغط على صورتك للتعديل|Sign in=دخول|Sign in with Google=الدخول بحساب Google|Create new account=إنشاء حساب جديد|Forgot password?=نسيت كلمة المرور؟|Email=البريد الإلكتروني|Password (6 or more)=كلمة المرور (6 أحرف على الأقل)|Sign in to see your list on any device.=سجّل الدخول لرؤية قائمتك على أي جهاز.|Close=إغلاق|New password=كلمة مرور جديدة|You did it all!=أنجزت كل شيء!|Every task for today is done. Be proud of yourself. Tap to close.=أنهيت كل مهام اليوم. كن فخوراً بنفسك. اضغط للإغلاق.`.split('|').forEach(x=>{const i=x.indexOf('=');T[x.slice(0,i)]=x.slice(i+1)});
-const P=[[/^Study time: /,'وقت المذاكرة: '],[/^Prayers ticked: (\d+)$/,'الصلوات المؤداة: $1'],[/^Best day: (\d+) · (\d+) points$/,'أفضل يوم: $1 · $2 نقطة'],[/^Session (\d+)$/,'الجلسة $1'],[/^(\d+) of (\d+) done\.$/,'أنجزت $1 من $2.'],[/^All (\d+) done\. Lovely work!$/,'أنجزت كل المهام ($1). عمل رائع!'],[/^Done today(?: \((\d+)\))?$/,(m,n)=>'أنجزت اليوم'+(n?' ('+n+')':'')],[/^Yesterday$/,'أمس'],[/^Yesterday \((\d+) tasks still open\)$/,'أمس ($1 مهام لم تكتمل)'],[/^Yesterday \(tasks all done\)$/,'أمس (كل المهام مكتملة)'],[/^Yesterday’s prayers$/,'صلوات أمس'],[/^(\d+) points this week$/,'$1 نقطة هذا الأسبوع'],[/^in (\d+:\d+)$/,'بعد $1'],[/^(\d+) tasks done · (\d+) still open$/,'$1 مهام منجزة · $2 لم تكتمل'],[/^(\d+) of (\d+) tasks done$/,'$1 من $2 مهام منجزة'],[/^Prayers: (\d) of 5$/,'الصلوات: $1 من 5'],[/^Still open: ?/,'لم تكتمل: '],[/^Done: ?/,'المنجزة: '],[/^Note: /,'ملاحظة: '],[/^Goals: /,'الأهداف: '],[/^Best: /,'أفضل يوم: ']];
+const P=[[/^none$/,'لا يوجد'],[/^Done$/,'المنجزة'],[/^Still open$/,'لم تكتمل'],[/^Note$/,'ملاحظة'],[/^Study time: /,'وقت المذاكرة: '],[/^Prayers ticked: (\d+)$/,'الصلوات المؤداة: $1'],[/^Best day: (\d+) · (\d+) points$/,'أفضل يوم: $1 · $2 نقطة'],[/^Session (\d+)$/,'الجلسة $1'],[/^(\d+) of (\d+) done\.$/,'أنجزت $1 من $2.'],[/^All (\d+) done\. Lovely work!$/,'أنجزت كل المهام ($1). عمل رائع!'],[/^Done today(?: \((\d+)\))?$/,(m,n)=>'أنجزت اليوم'+(n?' ('+n+')':'')],[/^Yesterday$/,'أمس'],[/^Yesterday \((\d+) tasks still open\)$/,'أمس ($1 مهام لم تكتمل)'],[/^Yesterday \(tasks all done\)$/,'أمس (كل المهام مكتملة)'],[/^Yesterday’s prayers$/,'صلوات أمس'],[/^(\d+) points this week$/,'$1 نقطة هذا الأسبوع'],[/^in (\d+:\d+)$/,'بعد $1'],[/^(\d+) tasks done · (\d+) still open$/,'$1 مهام منجزة · $2 لم تكتمل'],[/^(\d+) of (\d+) tasks done$/,'$1 من $2 مهام منجزة'],[/^Prayers: (\d) of 5$/,'الصلوات: $1 من 5'],[/^Still open: ?/,'لم تكتمل: '],[/^Done: ?/,'المنجزة: '],[/^Note: /,'ملاحظة: '],[/^Goals: /,'الأهداف: '],[/^Best: /,'أفضل يوم: ']];
 const days=/\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/g,months={Jan:'يناير',Feb:'فبراير',Mar:'مارس',Apr:'أبريل',May:'مايو',Jun:'يونيو',Jul:'يوليو',Aug:'أغسطس',Sep:'سبتمبر',Sept:'سبتمبر',Oct:'أكتوبر',Nov:'نوفمبر',Dec:'ديسمبر'};
 function tr(s){
   const k=s.trim();if(!k)return s;
