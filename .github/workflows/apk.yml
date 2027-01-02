@@ -26,25 +26,31 @@ jobs:
           android {
             namespace 'youmy'
             compileSdk 34
-            defaultConfig { applicationId 'io.github.mohamedrawhy.youmy.standalone'; minSdk 24; targetSdk 34; versionCode 3; versionName '1.2' }
+            defaultConfig { applicationId 'io.github.mohamedrawhy.youmy.standalone'; minSdk 24; targetSdk 34; versionCode 5; versionName '1.4' }
             compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
           }
           END
           cat > a/app/src/main/AndroidManifest.xml <<'END'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+            <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
             <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
             <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
             <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
             <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
             <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
             <application android:label="Youmy" android:icon="@drawable/icon" android:theme="@android:style/Theme.Material.NoActionBar">
-              <activity android:name=".Main" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden|uiMode" android:windowSoftInputMode="adjustResize">
+              <activity android:name=".Main" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|keyboardHidden|uiMode" android:windowSoftInputMode="adjustResize">
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
                   <category android:name="android.intent.category.LAUNCHER"/>
                 </intent-filter>
               </activity>
+              <receiver android:name=".Widget" android:exported="true" android:label="Youmy prayers">
+                <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+                <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info"/>
+              </receiver>
               <receiver android:name=".Ring" android:exported="false">
                 <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter>
               </receiver>
@@ -67,9 +73,35 @@ jobs:
           public class Main extends Activity {
             private WebView web;
             private ValueCallback<Uri[]> picked;
+            private String tapped = "";
+            private PermissionRequest micRequest;
+
+            @Override public void onRequestPermissionsResult(int request, String[] names, int[] results) {
+              super.onRequestPermissionsResult(request, names, results);
+              if (request != 3 || micRequest == null) return;
+              if (results.length > 0 && results[0] == 0) micRequest.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+              else micRequest.deny();
+              micRequest = null;
+            }
+
+            private void readTap(Intent in) {
+              if (in == null || in.getStringExtra("pray") == null || (in.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+              tapped = in.getStringExtra("pray") + "|" + in.getStringExtra("day");
+              in.removeExtra("pray");
+            }
+            @Override protected void onNewIntent(Intent in) {
+              super.onNewIntent(in);
+              readTap(in);
+              web.evaluateJavascript("window.dispatchEvent(new Event('youmytap'))", null);
+            }
 
             public class Bridge {
               @JavascriptInterface public void sync(String json) { Ring.plan(Main.this, json); }
+              @JavascriptInterface public synchronized String takeTap() { String t = tapped; tapped = ""; return t; }
+              @JavascriptInterface public void prayersDone(String date, String done) {
+                getSharedPreferences("widget", 0).edit().putString("date", date).putString("done", done).apply();
+                runOnUiThread(() -> Widget.draw(Main.this));
+              }
               @JavascriptInterface public void timer(long end, String label) { Ring.startTimer(Main.this, end, label); }
               @JavascriptInterface public void timerStop() { Ring.stopTimer(Main.this); }
               @JavascriptInterface public void alarm(int hour, int minute, String title) {
@@ -90,6 +122,7 @@ jobs:
             }
             @Override protected void onCreate(Bundle state) {
               super.onCreate(state);
+              readTap(getIntent());
               FrameLayout root = new FrameLayout(this);
               root.setBackgroundColor(0xFF1D1915);
               web = new WebView(this);
@@ -111,6 +144,15 @@ jobs:
               web.addJavascriptInterface(new Bridge(), "YoumyNative");
               if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
               web.setWebChromeClient(new WebChromeClient() {
+                @Override public void onPermissionRequest(PermissionRequest request) {
+                  runOnUiThread(() -> {
+                    boolean ours = "mohamedrawhy.github.io".equals(request.getOrigin().getHost());
+                    boolean audio = java.util.Arrays.asList(request.getResources()).contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE);
+                    if (!ours || !audio) { request.deny(); return; }
+                    if (checkSelfPermission("android.permission.RECORD_AUDIO") == 0) request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                    else { micRequest = request; requestPermissions(new String[]{"android.permission.RECORD_AUDIO"}, 3); }
+                  });
+                }
                 @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> callback, FileChooserParams params) {
                   if (picked != null) picked.onReceiveValue(null);
                   picked = callback;
@@ -233,6 +275,185 @@ jobs:
               Intent i = new Intent(c, Ring.class).setAction("youmy." + o.getString("id"))
                 .putExtra("title", o.getString("title")).putExtra("code", code);
               return PendingIntent.getBroadcast(c, code, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            }
+          }
+          END
+          mkdir -p a/app/src/main/res/xml a/app/src/main/res/layout
+          cat > a/app/src/main/res/xml/widget_info.xml <<'END'
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+            android:minWidth="250dp" android:minHeight="150dp" android:updatePeriodMillis="1800000"
+            android:initialLayout="@layout/widget" android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"/>
+          END
+          cat > a/app/src/main/res/drawable/w_bg.xml <<'END'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"><gradient android:angle="0" android:startColor="#2B221C" android:endColor="#46301F"/><corners android:radius="26dp"/><stroke android:width="1dp" android:color="#5A4636"/></shape>
+          END
+          cat > a/app/src/main/res/drawable/w_next.xml <<'END'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#5B3A28"/><corners android:radius="16dp"/></shape>
+          END
+          cat > a/app/src/main/res/drawable/w_done.xml <<'END'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#86173A"/><corners android:radius="16dp"/></shape>
+          END
+          cat > a/app/src/main/res/drawable/w_none.xml <<'END'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#00000000"/></shape>
+          END
+          cat > a/app/src/main/res/layout/widget.xml <<'END'
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center" android:padding="12dp" android:background="@drawable/w_bg">
+          <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layoutDirection="ltr">
+          <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+          <TextView android:id="@+id/next" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="16sp" android:textColor="#EBA27C" android:maxLines="1" android:textStyle="bold"/>
+          <Chronometer android:id="@+id/count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="28sp" android:textStyle="bold" android:textColor="#FFF6E8"/>
+          </LinearLayout>
+          <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="end">
+          <TextView android:id="@+id/city" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="#F5ECDF" android:maxLines="1" android:text="Cairo"/>
+          <TextView android:id="@+id/hijri" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="#BCAE9C" android:maxLines="1" />
+          </LinearLayout>
+          </LinearLayout>
+          <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layoutDirection="ltr" android:layout_marginTop="8dp">
+          <LinearLayout android:id="@+id/c0" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center" android:paddingTop="6dp" android:paddingBottom="6dp">
+          <TextView android:id="@+id/i0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="14sp" android:textColor="#EBA27C" android:maxLines="1" />
+          <TextView android:id="@+id/n0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="11sp" android:textColor="#F5ECDF" android:maxLines="1" android:textStyle="bold"/>
+          <TextView android:id="@+id/t0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="#BCAE9C" android:maxLines="1" />
+          </LinearLayout>
+          <LinearLayout android:id="@+id/c1" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center" android:paddingTop="6dp" android:paddingBottom="6dp">
+          <TextView android:id="@+id/i1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="14sp" android:textColor="#EBA27C" android:maxLines="1" />
+          <TextView android:id="@+id/n1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="11sp" android:textColor="#F5ECDF" android:maxLines="1" android:textStyle="bold"/>
+          <TextView android:id="@+id/t1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="#BCAE9C" android:maxLines="1" />
+          </LinearLayout>
+          <LinearLayout android:id="@+id/c2" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center" android:paddingTop="6dp" android:paddingBottom="6dp">
+          <TextView android:id="@+id/i2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="14sp" android:textColor="#EBA27C" android:maxLines="1" />
+          <TextView android:id="@+id/n2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="11sp" android:textColor="#F5ECDF" android:maxLines="1" android:textStyle="bold"/>
+          <TextView android:id="@+id/t2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="#BCAE9C" android:maxLines="1" />
+          </LinearLayout>
+          <LinearLayout android:id="@+id/c3" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center" android:paddingTop="6dp" android:paddingBottom="6dp">
+          <TextView android:id="@+id/i3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="14sp" android:textColor="#EBA27C" android:maxLines="1" />
+          <TextView android:id="@+id/n3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="11sp" android:textColor="#F5ECDF" android:maxLines="1" android:textStyle="bold"/>
+          <TextView android:id="@+id/t3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="#BCAE9C" android:maxLines="1" />
+          </LinearLayout>
+          <LinearLayout android:id="@+id/c4" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center" android:paddingTop="6dp" android:paddingBottom="6dp">
+          <TextView android:id="@+id/i4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="14sp" android:textColor="#EBA27C" android:maxLines="1" />
+          <TextView android:id="@+id/n4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="11sp" android:textColor="#F5ECDF" android:maxLines="1" android:textStyle="bold"/>
+          <TextView android:id="@+id/t4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="#BCAE9C" android:maxLines="1" />
+          </LinearLayout>
+          <LinearLayout android:id="@+id/c5" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center" android:paddingTop="6dp" android:paddingBottom="6dp">
+          <TextView android:id="@+id/i5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="14sp" android:textColor="#EBA27C" android:maxLines="1" />
+          <TextView android:id="@+id/n5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="11sp" android:textColor="#F5ECDF" android:maxLines="1" android:textStyle="bold"/>
+          <TextView android:id="@+id/t5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="#BCAE9C" android:maxLines="1" />
+          </LinearLayout>
+          </LinearLayout>
+          </LinearLayout>
+          END
+          cat > a/app/src/main/java/youmy/Widget.java <<'END'
+          package youmy;
+          import android.app.*;
+          import android.appwidget.*;
+          import android.content.*;
+          import android.icu.util.IslamicCalendar;
+          import android.os.Build;
+          import android.os.SystemClock;
+          import android.widget.RemoteViews;
+          import java.util.*;
+
+          public class Widget extends AppWidgetProvider {
+            static final String[] NAMES = {"Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha"};
+            static final String[] MONTHS = {"Muharram", "Safar", "Rabi I", "Rabi II", "Jumada I", "Jumada II", "Rajab", "Shaban", "Ramadan", "Shawwal", "Dhul Qadah", "Dhul Hijjah"};
+
+            @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) { draw(c); }
+            @Override public void onReceive(Context c, Intent in) {
+              super.onReceive(c, in);
+              if ("youmy.widget.tick".equals(in.getAction())) draw(c);
+            }
+
+            static String dayKey(Calendar d) {
+              return String.format(Locale.US, "%04d-%02d-%02d", d.get(Calendar.YEAR), d.get(Calendar.MONTH) + 1, d.get(Calendar.DAY_OF_MONTH));
+            }
+            private static double sin(double x) { return Math.sin(Math.toRadians(x)); }
+            private static double cos(double x) { return Math.cos(Math.toRadians(x)); }
+
+            // Cairo, Egyptian method: the same calculation the app uses
+            static long[] times(Calendar date) {
+              double lat = 30.0444, lng = 31.2357;
+              Calendar u = new GregorianCalendar(TimeZone.getTimeZone("UTC"), Locale.US);
+              u.clear();
+              u.set(date.get(Calendar.YEAR), date.get(Calendar.MONTH), date.get(Calendar.DAY_OF_MONTH));
+              long utc = u.getTimeInMillis();
+              double d = utc / 86400000.0 + 2440588 - 2451545 - lng / 360;
+              double g = 357.529 + 0.98560028 * d;
+              double q = ((280.459 + 0.98564736 * d) % 360 + 360) % 360;
+              double el = q + 1.915 * sin(g) + 0.02 * sin(2 * g);
+              double e = 23.439 - 0.00000036 * d;
+              double ra = ((Math.toDegrees(Math.atan2(cos(e) * sin(el), cos(el))) / 15) + 24) % 24;
+              double dec = Math.toDegrees(Math.asin(sin(e) * sin(el)));
+              double eq = q / 15 - ra;
+              if (eq > 12) eq -= 24;
+              if (eq < -12) eq += 24;
+              double noon = 12 - lng / 15 - eq;
+              double asr = Math.toDegrees(Math.atan(1 / (1 + Math.tan(Math.toRadians(Math.abs(lat - dec))))));
+              double[] alt = {-19.5, -0.833, 0, asr, -0.833, -17.5};
+              long[] out = new long[6];
+              for (int i = 0; i < 6; i++) {
+                double arc = Math.toDegrees(Math.acos((sin(alt[i]) - sin(dec) * sin(lat)) / (cos(dec) * cos(lat)))) / 15;
+                double h = i == 2 ? noon : i < 2 ? noon - arc : noon + arc;
+                out[i] = utc + Math.round(h * 60) * 60000L;
+              }
+              return out;
+            }
+
+            static void draw(Context c) {
+              AppWidgetManager m = AppWidgetManager.getInstance(c);
+              int[] ids = m.getAppWidgetIds(new ComponentName(c, Widget.class));
+              if (ids.length == 0) return;
+              long now = System.currentTimeMillis();
+              Calendar today = Calendar.getInstance();
+              String key = dayKey(today);
+              SharedPreferences p = c.getSharedPreferences("widget", 0);
+              String done = key.equals(p.getString("date", "")) ? "," + p.getString("done", "") + "," : "";
+              long[] t = times(today);
+              int next = -1;
+              for (int i = 0; i < 6; i++) if (i != 1 && t[i] > now) { next = i; break; }
+              long target;
+              if (next >= 0) target = t[next];
+              else {
+                Calendar tomorrow = Calendar.getInstance();
+                tomorrow.add(Calendar.DAY_OF_MONTH, 1);
+                target = times(tomorrow)[0];
+              }
+              RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
+              v.setTextViewText(R.id.next, NAMES[next >= 0 ? next : 0] + " in");
+              v.setChronometer(R.id.count, SystemClock.elapsedRealtime() + (target - now), null, true);
+              v.setChronometerCountDown(R.id.count, true);
+              IslamicCalendar h = new IslamicCalendar();
+              h.setCalculationType(IslamicCalendar.CalculationType.ISLAMIC_UMALQURA);
+              h.setTimeInMillis(now);
+              v.setTextViewText(R.id.hijri, h.get(android.icu.util.Calendar.DAY_OF_MONTH) + " " + MONTHS[h.get(android.icu.util.Calendar.MONTH)] + " " + h.get(android.icu.util.Calendar.YEAR));
+              int[] cell = {R.id.c0, R.id.c1, R.id.c2, R.id.c3, R.id.c4, R.id.c5};
+              int[] icon = {R.id.i0, R.id.i1, R.id.i2, R.id.i3, R.id.i4, R.id.i5};
+              int[] name = {R.id.n0, R.id.n1, R.id.n2, R.id.n3, R.id.n4, R.id.n5};
+              int[] time = {R.id.t0, R.id.t1, R.id.t2, R.id.t3, R.id.t4, R.id.t5};
+              java.text.SimpleDateFormat clock = new java.text.SimpleDateFormat("h:mm", Locale.US);
+              for (int i = 0; i < 6; i++) {
+                boolean ticked = done.contains("," + NAMES[i] + ",");
+                v.setTextViewText(icon[i], ticked ? "\u2713" : i == 1 ? "\u25D2" : i == 5 ? "\u263E" : "\u2600\uFE0E");
+                v.setTextViewText(name[i], NAMES[i]);
+                v.setTextViewText(time[i], clock.format(new Date(t[i])));
+                v.setInt(cell[i], "setBackgroundResource", ticked ? R.drawable.w_done : i == next ? R.drawable.w_next : R.drawable.w_none);
+                if (i == 1) continue;
+                Intent tap = new Intent(c, Main.class).setAction("youmy.pray." + i).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                  .putExtra("pray", NAMES[i]).putExtra("day", key);
+                v.setOnClickPendingIntent(cell[i], PendingIntent.getActivity(c, 100 + i, tap, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+              }
+              v.setOnClickPendingIntent(R.id.next, PendingIntent.getActivity(c, 99, new Intent(c, Main.class), PendingIntent.FLAG_IMMUTABLE));
+              m.updateAppWidget(ids, v);
+
+              // redraw at the next prayer, or at midnight
+              Calendar night = Calendar.getInstance();
+              night.add(Calendar.DAY_OF_MONTH, 1);
+              night.set(Calendar.HOUR_OF_DAY, 0);
+              night.set(Calendar.MINUTE, 0);
+              long at = Math.min(target, night.getTimeInMillis()) + 1000;
+              AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+              PendingIntent tick = PendingIntent.getBroadcast(c, 55, new Intent(c, Widget.class).setAction("youmy.widget.tick"), PendingIntent.FLAG_IMMUTABLE);
+              if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) am.set(AlarmManager.RTC, at, tick);
+              else am.setExact(AlarmManager.RTC, at, tick);
             }
           }
           END
