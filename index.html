@@ -733,8 +733,18 @@ const save=()=>{try{localStorage.setItem('clock',JSON.stringify(st))}catch(e){}}
 const total=()=>(st.mode==='focus'?st.study:st.rest)*60000;
 const beep=n=>window.youmySound&&window.youmySound(n);
 const awake=async on=>{try{if(on&&!lock){lock=await navigator.wakeLock.request('screen');lock.onrelease=()=>{lock=null}}else if(!on&&lock){await lock.release()}}catch(e){}};
+let sentTimer;
+// the Android app keeps its own countdown, so it continues after the app is closed
+function phoneTimer(){
+  const phone=window.YoumyNative;if(!phone||!phone.timer||st.end===sentTimer)return;
+  sentTimer=st.end;
+  if(st.end>Date.now()){
+    let ar=false;try{ar=localStorage.getItem('lang')==='ar'}catch(e){}
+    phone.timer(st.end,st.mode==='focus'?(ar?'وقت التركيز':'Focus time'):(ar?'وقت الاستراحة':'Break time'));
+  }else phone.timerStop();
+}
 function show(){
-  showSpent();
+  showSpent();phoneTimer();
   const ms=st.end?Math.max(0,st.end-Date.now()):(st.left||total()),sec=Math.ceil(ms/1000);
   $('ckTime').textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');
   const left=Math.max(0,Math.min(1,ms/total()));
@@ -757,7 +767,8 @@ setInterval(()=>{
   if(st.end&&Date.now()>=st.end){
     commit();
     if(st.mode==='break')st.session++;
-    st.mode=st.mode==='focus'?'break':'focus';st.left=0;st.end=Date.now()+total();if(st.mode==='focus')st.from=Date.now();save();
+    const away=Date.now()-st.end>5000;
+    st.mode=st.mode==='focus'?'break':'focus';st.left=0;st.end=away?0:Date.now()+total();if(st.mode==='focus'&&st.end)st.from=Date.now();save();
     beep([784,988,1175,988,1175,1568]);if(navigator.vibrate)navigator.vibrate([300,150,300]);
   }
   show();
