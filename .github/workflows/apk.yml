@@ -26,7 +26,7 @@ jobs:
           android {
             namespace 'youmy'
             compileSdk 34
-            defaultConfig { applicationId 'io.github.mohamedrawhy.youmy.standalone'; minSdk 24; targetSdk 34; versionCode 2; versionName '1.1' }
+            defaultConfig { applicationId 'io.github.mohamedrawhy.youmy.standalone'; minSdk 24; targetSdk 34; versionCode 3; versionName '1.2' }
             compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
           }
           END
@@ -70,6 +70,8 @@ jobs:
 
             public class Bridge {
               @JavascriptInterface public void sync(String json) { Ring.plan(Main.this, json); }
+              @JavascriptInterface public void timer(long end, String label) { Ring.startTimer(Main.this, end, label); }
+              @JavascriptInterface public void timerStop() { Ring.stopTimer(Main.this); }
               @JavascriptInterface public void alarm(int hour, int minute, String title) {
                 runOnUiThread(() -> {
                   Intent i = new Intent(AlarmClock.ACTION_SET_ALARM)
@@ -155,6 +157,7 @@ jobs:
                 return;
               }
               NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+              if (in.getBooleanExtra("timerDone", false)) nm.cancel(7001);
               Notification.Builder b;
               if (Build.VERSION.SDK_INT >= 26) {
                 nm.createNotificationChannel(new NotificationChannel("youmy", "Reminders", NotificationManager.IMPORTANCE_HIGH));
@@ -166,6 +169,43 @@ jobs:
               b.setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle(in.getStringExtra("title"))
                 .setContentText("Youmy").setContentIntent(open).setAutoCancel(true);
               nm.notify(in.getIntExtra("code", 1), b.build());
+            }
+
+            static void startTimer(Context c, long end, String label) {
+              stopTimer(c);
+              NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+              Notification.Builder b;
+              if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(new NotificationChannel("timer", "Study timer", NotificationManager.IMPORTANCE_LOW));
+                b = new Notification.Builder(c, "timer").setTimeoutAfter(end - System.currentTimeMillis());
+              } else {
+                b = new Notification.Builder(c);
+              }
+              PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, Main.class), PendingIntent.FLAG_IMMUTABLE);
+              b.setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(label).setContentIntent(open)
+                .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(true).setWhen(end)
+                .setUsesChronometer(true).setChronometerCountDown(true)
+                .setCategory(Notification.CATEGORY_PROGRESS).setVisibility(Notification.VISIBILITY_PUBLIC);
+              nm.notify(7001, b.build());
+              AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+              PendingIntent done = timerDone(c, end, label);
+              if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, end, done);
+              else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, end, done);
+              c.getSharedPreferences("timer", 0).edit().putLong("end", end).apply();
+            }
+
+            static void stopTimer(Context c) {
+              long end = c.getSharedPreferences("timer", 0).getLong("end", 0);
+              // an alert that is due right now must still arrive
+              if (end > System.currentTimeMillis() + 1500) ((AlarmManager) c.getSystemService(Context.ALARM_SERVICE)).cancel(timerDone(c, end, ""));
+              ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(7001);
+            }
+
+            private static PendingIntent timerDone(Context c, long end, String label) {
+              int code = (int) (end / 1000);
+              Intent i = new Intent(c, Ring.class).setAction("youmy.timer.done")
+                .putExtra("title", "\u23F1\uFE0F " + label + " \u2713").putExtra("code", code).putExtra("timerDone", true);
+              return PendingIntent.getBroadcast(c, code, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             }
 
             static void plan(Context c, String json) {
